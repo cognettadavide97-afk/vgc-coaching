@@ -1,9 +1,9 @@
 """Disponibilità calcolata: le ore prenotabili ricavate al momento (decisione P9).
 
-Sostituirà la tabella `slots`, che è una copia della disponibilità scritta
-in anticipo: ogni cambiamento della realtà (un impegno spostato su Google,
-un blocco eliminato) andava ricopiato a mano o da un job, e finché non
-succedeva la copia mentiva. Qui non si salva nulla: si parte dalle regole
+Ha sostituito la tabella `slots` (rimossa nel pezzo 4.6c), che era una
+copia della disponibilità scritta in anticipo: ogni cambiamento della realtà
+(un impegno spostato su Google, un blocco eliminato) andava ricopiato a mano
+o da un job, e finché non succedeva la copia mentiva. Qui non si salva nulla: si parte dalle regole
 ricorrenti e si tolgono blocchi, prenotazioni e impegni Google, ogni volta
 che qualcuno chiede. Una sola fonte di verità, niente da tenere allineato.
 

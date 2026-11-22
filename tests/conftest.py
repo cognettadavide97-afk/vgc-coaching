@@ -207,8 +207,9 @@ def agenda_google_vuota(monkeypatch):
 @pytest.fixture(autouse=True)
 def orizzonte_aperto(monkeypatch):
     """
-    Le ore si prenotano solo fino a fine mese (fine_orizzonte), mentre i test
-    usano date lontane, nel 2030, per non dipendere da "adesso". Senza
+    Le ore si prenotano solo fino a 14 giorni da oggi (fine_orizzonte, voce
+    63), mentre i test usano date lontane, nel 2030, per non dipendere da
+    "adesso". Senza
     questo, ogni prenotazione dei test sarebbe fuori orizzonte. I test
     sull'orizzonte stesso rimettono la funzione vera.
     """

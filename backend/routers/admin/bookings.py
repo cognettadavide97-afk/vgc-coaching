@@ -98,13 +98,13 @@ def aggiorna_stato(
 ):
     """Cambia lo stato di una prenotazione, se la transizione è ammessa.
 
-    La cancellazione libera lo slot ed elimina l'evento sul calendario; se
-    la prenotazione era confermata, restituisce anche il credito del pacchetto.
-    Lo stato no_show non tocca né slot né calendario: la sessione è già
-    passata. Uno stato non ammesso viene respinto dallo schema con un 422.
+    La cancellazione libera le ore vendute ed elimina l'evento sul calendario;
+    se la prenotazione era confermata, restituisce anche il credito del
+    pacchetto. Lo stato no_show non tocca né ore né calendario: la sessione è
+    già passata. Uno stato non ammesso viene respinto dallo schema con un 422.
 
     Transizioni ammesse: da confirmed a cancelled o no_show, da no_show a
-    confirmed (il coach corregge un errore, lo slot resta occupato da questa
+    confirmed (il coach corregge un errore, l'ora resta occupata da questa
     stessa prenotazione) o a cancelled. Da cancelled non si torna indietro.
     """
     prenotazione = db.query(Booking).filter(
@@ -113,16 +113,18 @@ def aggiorna_stato(
     if not prenotazione:
         raise HTTPException(status_code=404, detail="Prenotazione non trovata")
 
-    # La prenotazione è di un cliente solo, ma lo SLOT passa di mano: una
-    # volta liberato può essere già stato prenotato da qualcun altro. Una
-    # prenotazione cancellata non conserva quindi alcun diritto sul proprio
-    # slot, e ogni ulteriore cambio di stato va rifiutato: ri-cancellarla
-    # rimetterebbe in vendita l'orario del cliente subentrato (la sua
-    # prenotazione resterebbe confermata su uno slot libero, aggirando la
-    # riserva atomica di create_booking, oggi sulle ore vendute), e riportarla a confirmed
-    # darebbe una prenotazione confermata su uno slot che nessuno ha
-    # ri-occupato. Per rimettere in piedi una prenotazione cancellata si
-    # rifà la prenotazione dal flusso normale, che lo slot lo riserva davvero.
+    # La prenotazione è di un cliente solo, ma l'ORA passa di mano: una volta
+    # liberata può essere già stata prenotata da qualcun altro. Una
+    # prenotazione cancellata non conserva quindi alcun diritto sulla propria
+    # ora, e ogni ulteriore cambio di stato va rifiutato. Riportarla a
+    # confirmed o no_show la renderebbe di nuovo attiva senza la sua riga in
+    # ore_prenotate, scavalcando la riserva atomica di create_booking: con
+    # l'ora già presa da un altro cliente, due prenotazioni alla stessa ora.
+    # Ri-cancellarla oggi non farebbe danni (la DELETE delle ore filtra per
+    # booking_id; con gli slot, fino al 4.6b, rimetteva in vendita l'orario
+    # del cliente subentrato), ma resta rifiutata con le altre. Per rimettere
+    # in piedi una prenotazione cancellata si rifà la prenotazione dal flusso
+    # normale, che l'ora la riserva davvero.
     if prenotazione.status == "cancelled":
         raise HTTPException(
             status_code=409,
@@ -147,9 +149,8 @@ def aggiorna_stato(
 
     if dati.nuovo_stato == "cancelled":
         # Sicuro solo grazie alle due guardie sopra: qui lo stato di partenza
-        # è confirmed o no_show, cioè lo slot che stiamo liberando è ancora
-        # di questa prenotazione. Gestisce anche lo slot secondario delle
-        # sessioni da 2 ore.
+        # è confirmed o no_show, cioè le ore che stiamo liberando sono ancora
+        # di questa prenotazione, entrambe nelle sessioni da 2 ore.
         libera_slot_prenotazione(prenotazione, db)
         # Il credito torna solo da confirmed (decisione P7): il no-show
         # consuma la sessione anche se il coach poi lo cambia in cancelled.

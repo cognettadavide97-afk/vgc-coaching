@@ -51,7 +51,8 @@ def dashboard(
     totale_incassato = sum(m.cents for m in movimenti_incasso(db))
 
     # Le prime cinque ore che il sito vende davvero, dallo stesso calcolo
-    # (pezzo 4.5): la tabella slots non sa delle prenotazioni per orario.
+    # (pezzo 4.5): la tabella slots, letta fino ad allora e rimossa nel 4.6c,
+    # non sapeva delle prenotazioni per orario.
     # Con Google giù si spegne solo questo riquadro, e vale None e non []:
     # "non lo so" non è "nessuna ora libera". La chiave tiene il vecchio nome
     # perché il pannello in cache dei browser la legge ancora.

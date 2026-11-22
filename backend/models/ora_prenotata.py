@@ -9,8 +9,9 @@ cui due richieste trovano l'ora ancora libera (race condition). Qui la
 verifica la fa il database: `inizio` è la chiave primaria, quindi non
 possono esistere due righe con la stessa ora, e la seconda scrittura viene
 rifiutata. Fino al pezzo 4.3 la stessa garanzia la dava la riserva sullo
-slot, sparita con gli slot (4.6b). Il database può garantire "nessun doppione" solo dentro una
-colonna: per questo una sessione da 2 ore occupa due righe e non una.
+slot, sparita con gli slot (4.6b). Il database può garantire "nessun
+doppione" solo dentro una colonna: per questo una sessione da 2 ore occupa
+due righe e non una.
 
 La guardia confronta inizi esatti: è completa perché ogni prenotazione
 inizia all'ora piena (misurato in produzione il 2026-11-21: nessuno slot né

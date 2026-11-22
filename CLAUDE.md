@@ -29,8 +29,9 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
 
 - `routers/admin/clients.py` — il `db.flush()` prima dei due bulk delete; toglierlo rompe la FK
   `package_id` su MySQL con un 1451 sull'endpoint del diritto all'oblio (B1, intervento 2).
-- `routers/admin/bookings.py` — le due guardie 409 prima di `libera_slot_prenotazione`: senza, si
-  rimette in vendita l'orario del cliente subentrato (B3, intervento 3).
+- `routers/admin/bookings.py` — le due guardie 409 prima di `libera_slot_prenotazione`: senza, una
+  prenotazione cancellata tornerebbe attiva senza la sua ora in `ore_prenotate`, e con l'ora già presa
+  da un altro cliente si avrebbero due prenotazioni alla stessa ora (B3, intervento 3; motivo aggiornato nel 4.6c).
 - `services/booking_service.py` — l'id evento si azzera **solo** se Google conferma la cancellazione;
   le ore si liberano comunque (R5, intervento 7).
 - `services/google_oauth_service.py` — chiave di cache `(refresh_token, client_id)` e `raise` sul

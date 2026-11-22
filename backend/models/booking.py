@@ -18,21 +18,20 @@ class Booking(Base):
 
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 
-    # Qui c'erano slot_id e slot_id_secondario, il collegamento agli slot.
-    # Il codice li ha dimenticati nel pezzo 4.6b, ma nel database le due
-    # colonne restano fino alla migrazione del 4.6c (expand/contract: prima
-    # il codice, poi i dati). Nel frattempo ogni nuova prenotazione si salva
-    # senza nominarle, e funziona solo perché sono nullable: MySQL le
-    # riempie con NULL. Fossero NOT NULL senza default, ogni INSERT
-    # fallirebbe. La suite non può accorgersene, perché il suo schema nasce
-    # da questo model e le due colonne non le crea: va provato su MySQL.
+    # Qui c'erano slot_id e slot_id_secondario, il collegamento agli slot,
+    # tolti in due tempi (expand/contract: prima il codice, poi i dati). Il
+    # codice li ha dimenticati nel pezzo 4.6b, le colonne sono sparite dal
+    # database con la migrazione del 4.6c. Nel mezzo ogni prenotazione si
+    # salvava senza nominarle, e funzionava solo perché erano nullable: MySQL
+    # le riempiva con NULL, mentre con NOT NULL senza default ogni INSERT
+    # sarebbe fallito. La suite non poteva accorgersene, perché il suo schema
+    # nasce da questo model: andava provato su MySQL.
 
     # Inizio della sessione, UTC naive come ogni orario del database. Fino
     # al pezzo 4.3 si leggeva dallo slot collegato: con la disponibilità
     # calcolata (P9) gli slot spariscono, e la prenotazione deve sapere da
-    # sé quando avviene. Indicizzata per lo stesso motivo di
-    # slots.start_time: è il filtro di promemoria, recensioni, dashboard e
-    # incassi, su una tabella che cresce sempre.
+    # sé quando avviene. Indicizzata perché è il filtro di promemoria,
+    # recensioni, dashboard e incassi, su una tabella che cresce sempre.
     start_time = Column(DateTime, nullable=False, index=True)
 
     duration_hours = Column(Integer, nullable=False, default=1)

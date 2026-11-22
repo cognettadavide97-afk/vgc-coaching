@@ -255,9 +255,9 @@ def create_booking(
 
     # L'evento Google Calendar si crea a prenotazione salvata, non dentro la
     # transazione (voci 11-12). Le riserve qui sopra tengono un lock sulle
-    # righe di slot e pacchetto fino al commit: con Google in mezzo, una
-    # risposta lenta (fino a 60 s di timeout) faceva aspettare ogni altra
-    # prenotazione dello stesso slot o pacchetto, e oltre i 50 s di attesa
+    # righe di ore vendute e pacchetto fino al commit: con Google in mezzo,
+    # una risposta lenta (fino a 60 s di timeout) faceva aspettare ogni altra
+    # prenotazione della stessa ora o pacchetto, e oltre i 50 s di attesa
     # MySQL rispondeva con un errore 1205, cioè un 500. Dopo le notifiche e
     # non prima: se da qui in poi qualcosa va storto, cliente e coach sono
     # già stati avvisati.

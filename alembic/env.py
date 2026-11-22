@@ -12,9 +12,10 @@ from sqlalchemy import engine_from_config
 # classi a registrare le tabelle in Base.metadata. Senza, Alembic non
 # vedrebbe alcun model.
 #
-# Slot è sparito nel pezzo 4.6b, la tabella no: fino alla migrazione del
-# 4.6c un'autogenerazione proporrebbe di eliminare `slots` e le due colonne
-# slot_id di `bookings`. È proprio quella migrazione, da scrivere a mano.
+# Slot è sparito dal codice nel pezzo 4.6b e la tabella nel 4.6c. Un import
+# rimasto qui di un model cancellato fa fallire ogni migrazione all'avvio, e
+# la suite non se ne accorge: il suo schema nasce da create_all, non da
+# Alembic. Successe nel 4.6b, trovato cercando i riferimenti rimasti.
 from backend.models import User, Booking, ClientNote, AvailabilityRule, AvailabilityException
 from backend.database import Base
 # Schema atteso secondo il codice: Alembic lo confronta con il database
