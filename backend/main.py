@@ -162,6 +162,25 @@ app.include_router(disponibilita.router)
 app.mount("/static", StaticFiles(directory="frontend"), name="static")
 
 
+# Senza `Cache-Control` il browser stima da solo per quanto riusare la copia
+# di un file senza chiedere al server (freschezza euristica: circa il 10% del
+# tempo trascorso dall'ultima modifica). Dopo un rilascio poteva quindi tenere
+# lo script vecchio accanto alla pagina nuova (voce 46). `no-cache` non vieta
+# di salvare: obbliga a chiedere "è cambiato?" prima di ogni uso, e per un
+# file invariato la risposta è un 304 senza contenuto.
+# La condizione è l'ETag, l'impronta che Starlette mette su ogni file (pagine
+# e /static, anche nei 304) e non sulle risposte JSON: vale così anche per le
+# pagine aggiunte in futuro, senza un elenco di percorsi da tenere aggiornato.
+# Le pagine servite con FileResponse non rispondono 304 e si riscaricano a
+# ogni visita: pochi KB, accettati.
+@app.middleware("http")
+async def rivalida_sempre_i_file(request, call_next):
+    risposta = await call_next(request)
+    if "etag" in risposta.headers:
+        risposta.headers.setdefault("Cache-Control", "no-cache")
+    return risposta
+
+
 # `api_route` con GET e HEAD, non `@app.get`: FastAPI registra solo il
 # metodo dichiarato, quindi una rotta GET risponde **405** a una richiesta
 # HEAD. Non è un dettaglio accademico — i servizi di uptime usano HEAD di

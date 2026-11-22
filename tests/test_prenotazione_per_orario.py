@@ -151,11 +151,11 @@ def test_la_prenotazione_non_espone_piu_gli_slot(client, db):
 # ─── pagine vecchie: dal 4.6b nessun ponte ────────────────────
 
 def test_una_pagina_vecchia_che_prenota_per_slot_riceve_un_errore_e_non_prenota(client, db):
-    # Le pagine rimaste nella cache dei browser (voce 46) mandano uno slot e
-    # nessun orario. Dal 4.6b il server non conosce più gli slot: il campo
-    # si ignora, manca l'orario e la richiesta riceve un 422. Un errore
-    # visibile e innocuo: nessuna ora venduta, nessuna email, e una nuova
-    # visita al sito carica la pagina di oggi.
+    # Le pagine rimaste nella cache dei browser (voce 46, chiusa nel pezzo
+    # 5.0) mandano uno slot e nessun orario. Dal 4.6b il server non conosce
+    # più gli slot: il campo si ignora, manca l'orario e la richiesta riceve
+    # un 422. Un errore visibile e innocuo: nessuna ora venduta, nessuna
+    # email, e una nuova visita al sito carica la pagina di oggi.
     apri_ore(db, LUNEDI_15)
 
     res = prenota(client, utente_db(db), slot_id=1)
