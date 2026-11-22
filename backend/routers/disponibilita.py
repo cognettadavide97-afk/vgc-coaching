@@ -2,8 +2,8 @@
 
 Sostituisce, per il sito, la lettura della tabella slots: le ore si
 calcolano a ogni richiesta da regole, blocchi, prenotazioni e impegni Google
-(services/disponibilita_service.py). GET /slots/ resta fino al pezzo 4.6 per
-le pagine vecchie ancora nella cache dei browser.
+(services/disponibilita_service.py). GET /slots/, rimasta per le pagine
+vecchie nella cache dei browser, è sparita nel pezzo 4.6b.
 """
 
 from datetime import timezone
@@ -20,9 +20,10 @@ router = APIRouter(prefix="/disponibilita", tags=["Disponibilità"])
 def get_disponibilita(db: Session = Depends(get_db)):
     """Inizi prenotabili per durata: {"1": [...], "2": [...]}, ordinati.
 
-    Pubblico, come GET /slots/: serve al form di prenotazione, che non
-    richiede login. Gli orari portano l'offset UTC esplicito, come
-    SlotResponse: senza, il JavaScript li leggerebbe nel fuso del browser.
+    Pubblico: serve al form di prenotazione, che non richiede login. Gli
+    orari portano l'offset UTC esplicito: nel database sono naive, e senza
+    offset il JavaScript li leggerebbe nel fuso del browser, sbagliando
+    l'orario mostrato.
     """
     try:
         libere = disponibilita_pubblica(db)

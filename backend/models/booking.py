@@ -2,8 +2,7 @@
 
 Collega un `User` a un orario ed è il centro di quasi tutte le
 funzionalità dell'applicazione. L'orario sta sulla prenotazione stessa
-(`start_time`); il collegamento allo `Slot` da cui è nata resta fino alla
-rimozione della tabella slots (decisione P9).
+(`start_time`), non più su uno slot (decisione P9).
 """
 
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Boolean
@@ -18,15 +17,15 @@ class Booking(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    # Facoltativo dal pezzo 4.4: le prenotazioni fatte per orario non hanno
-    # uno slot. Lo hanno quelle precedenti e quelle che arrivano dalle
-    # pagine vecchie rimaste nella cache dei browser; sparisce nel 4.6.
-    slot_id = Column(Integer, ForeignKey("slots.id"), nullable=True)
 
-    # Valorizzato solo per le sessioni da 2 ore, che occupano due slot da
-    # 1 ora consecutivi: il calendario genera esclusivamente slot da 1 ora.
-    # Resta None per le prenotazioni da 1 ora.
-    slot_id_secondario = Column(Integer, ForeignKey("slots.id"), nullable=True)
+    # Qui c'erano slot_id e slot_id_secondario, il collegamento agli slot.
+    # Il codice li ha dimenticati nel pezzo 4.6b, ma nel database le due
+    # colonne restano fino alla migrazione del 4.6c (expand/contract: prima
+    # il codice, poi i dati). Nel frattempo ogni nuova prenotazione si salva
+    # senza nominarle, e funziona solo perché sono nullable: MySQL le
+    # riempie con NULL. Fossero NOT NULL senza default, ogni INSERT
+    # fallirebbe. La suite non può accorgersene, perché il suo schema nasce
+    # da questo model e le due colonne non le crea: va provato su MySQL.
 
     # Inizio della sessione, UTC naive come ogni orario del database. Fino
     # al pezzo 4.3 si leggeva dallo slot collegato: con la disponibilità
@@ -68,11 +67,4 @@ class Booking(Base):
     created_at = Column(DateTime, default=ora_utc_naive)
 
     user = relationship("User", backref="bookings")
-
-    # `foreign_keys` esplicito perché due colonne puntano a `slots`: senza,
-    # SQLAlchemy non può risolvere l'ambiguità. Per lo stesso motivo, nelle
-    # query va usato `.join(Booking.slot)` e non `.join(Slot)`.
-    slot = relationship("Slot", foreign_keys=[slot_id], backref="booking")
-    slot_secondario = relationship("Slot", foreign_keys=[slot_id_secondario])
-
     package = relationship("Package", backref="bookings")

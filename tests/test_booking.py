@@ -12,13 +12,13 @@ import backend.routers.booking as booking_router
 import backend.services.calendar_service as calendar_service
 from backend.models.booking import Booking
 from backend.models.package import Package
-from conftest import TEST_ENGINE, admin_headers, apri_ore, crea_slot, iso, studente_cookies
+from conftest import TEST_ENGINE, admin_headers, apri_ore, iso, studente_cookies
 
 ROME_TZ = ZoneInfo("Europe/Rome")
 
 
 def rome_naive_utc(anno, mese, giorno, ora):
-    """Costruisce un datetime naive-UTC (come salvato nel DB, vedi backend/models/slots.py)
+    """Costruisce un datetime naive-UTC (come salvato nel DB, vedi CLAUDE.md, Orari)
     a partire da un orario espresso in ora ITALIANA — serve per testare
     ORE_INIZIO_VALIDE_2H in backend/routers/booking.py, che ragiona in ora
     italiana, senza dover calcolare a mano l'offset UTC+1/+2 di ogni data."""
@@ -71,9 +71,6 @@ def test_prenotazione_1_ora(client, db):
 
     assert res.status_code == 200, res.text
     prenotazione = res.json()
-    # Prenotata per orario: nessuno slot collegato.
-    assert prenotazione["slot_id"] is None
-    assert prenotazione["slot_id_secondario"] is None
     assert prenotazione["price_cents"] == 2000  # 20€/ora, vedi TABELLA_PREZZI in booking.py
     assert prenotazione["status"] == "confirmed"
     assert db.query(Booking).one().start_time == INIZIO
@@ -447,43 +444,6 @@ def test_pacchetti_attivi_richiede_login_e_mostra_solo_i_propri(client, db):
     )
     assert res_vittima.status_code == 200
     assert len(res_vittima.json()) == 1
-
-
-def test_cancellazione_self_service_libera_entrambi_gli_slot_di_una_pagina_vecchia(client, db):
-    # Le pagine vecchie, rimaste nella cache dei browser, prenotano ancora
-    # per slot: la prenotazione li segna occupati e la cancellazione deve
-    # liberarli tutti e due, o la loro lista smetterebbe di offrirli.
-    utente = crea_utente(client)
-    apri_ore(db, INIZIO, ore=2)
-    primo = crea_slot(db, INIZIO)
-    secondo = crea_slot(db, INIZIO + timedelta(hours=1))
-
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
-        "slot_id": primo.id,
-        "duration_hours": 2,
-        "service_type": "vod_review"
-    }).json()
-    db.refresh(primo)
-    db.refresh(secondo)
-    assert prenotazione["slot_id"] == primo.id
-    assert prenotazione["slot_id_secondario"] == secondo.id
-    assert primo.is_available is False
-    assert secondo.is_available is False
-
-    res = client.patch(
-        f"/bookings/{prenotazione['id']}/cancella",
-        cookies=studente_cookies(utente["id"], utente["email"])
-    )
-
-    assert res.status_code == 200, res.text
-    assert res.json()["status"] == "cancelled"
-
-    db.refresh(primo)
-    db.refresh(secondo)
-    assert primo.is_available is True
-    assert secondo.is_available is True
 
 
 def test_cancellazione_self_service_non_espone_note_admin(client, db):

@@ -15,7 +15,6 @@ from datetime import timedelta
 from backend.database import get_db
 from backend.models.booking import Booking
 from backend.models.ora_prenotata import OraPrenotata
-from backend.models.slots import Slot
 from backend.models.users import User
 from backend.models.package import Package
 from backend.models.review import Review
@@ -52,19 +51,10 @@ def create_booking(
     # Il login non è richiesto: i pagamenti non passano dall'applicazione,
     # quindi non serve un account per prenotare.
 
-    # L'orario richiesto. Dal pezzo 4.4 il sito manda l'inizio; le pagine
-    # vecchie ancora nella cache dei browser mandano uno slot, da cui si
-    # ricava (ponte che sparisce con la tabella slots, nel 4.6).
-    slot = slot_secondario = None
-    if booking.slot_id is not None:
-        slot = db.query(Slot).filter(Slot.id == booking.slot_id).first()
-        if not slot:
-            raise HTTPException(status_code=404, detail="Slot not found")
-        inizio = slot.start_time
-        if booking.duration_hours == 2:
-            slot_secondario = db.query(Slot).filter(Slot.start_time == inizio + timedelta(hours=1)).first()
-    else:
-        inizio = booking.start_time
+    # L'orario richiesto, uno di quelli di GET /disponibilita/. Fino al
+    # pezzo 4.6b le pagine vecchie nella cache dei browser potevano mandare
+    # uno slot al suo posto; oggi senza orario la richiesta riceve un 422.
+    inizio = booking.start_time
 
     # Senza questo controllo una richiesta diretta potrebbe confermare un
     # appuntamento nel passato, generando evento ed email per una sessione
@@ -155,14 +145,6 @@ def create_booking(
     if not in_vendita:
         raise HTTPException(status_code=400, detail="Slot not available")
 
-    # Pagine vecchie: lo slot da cui prenotano si segna occupato, come prima
-    # del 4.4, così la loro lista smette di offrirlo. È solo un riflesso per
-    # quelle pagine, non una guardia: in vendita lo dice la verifica qui
-    # sopra, e la doppia vendita la ferma la tabella ore_prenotate più sotto.
-    for s in (slot, slot_secondario):
-        if s:
-            s.is_available = False
-
     # Riserva atomica del credito del pacchetto. Il controllo "ha ancora
     # sessioni?" più sopra è separato dalla scrittura, e due richieste
     # simultanee dello stesso cliente lo passerebbero entrambe, spendendo un
@@ -193,9 +175,6 @@ def create_booking(
 
     db_booking = Booking(
         user_id=user.id,
-        # Gli slot solo per le prenotazioni delle pagine vecchie (vedi sopra).
-        slot_id=slot.id if slot else None,
-        slot_id_secondario=slot_secondario.id if slot_secondario else None,
         start_time=inizio,
         duration_hours=booking.duration_hours,
         price_cents=price,
@@ -235,8 +214,8 @@ def create_booking(
     try:
         db.flush()
     except IntegrityError:
-        # Il rollback annulla anche la riserva del credito, gli slot delle
-        # pagine vecchie e la prenotazione stessa: o tutto, o niente.
+        # Il rollback annulla anche la riserva del credito e la prenotazione
+        # stessa: o tutto, o niente.
         db.rollback()
         raise HTTPException(status_code=400, detail="Slot not available")
 

@@ -54,7 +54,6 @@ import backend.models  # registra tutti i model su Base.metadata (vedi backend/m
 from backend.main import app
 from backend.rate_limit import limiter
 from backend.models.availability_rule import AvailabilityRule
-from backend.models.slots import Slot
 from backend.services.auth_service import crea_token, crea_token_studente
 from backend.services.timezone_service import ROME_TZ
 
@@ -258,10 +257,10 @@ def studente_cookies(user_id, email):
 def apri_ore(db, inizio, ore=1):
     """
     Rende prenotabili `ore` ore consecutive da `inizio` (UTC naive): crea la
-    regola settimanale che le prevede, in ora italiana come quelle vere. È
-    l'equivalente di crea_slot dal pezzo 4.4, in cui le ore prenotabili si
-    calcolano dalle regole. Una regola parte sempre da `inizio`, quindi le
-    sessioni da 2 ore partono da lì ogni 2 ore.
+    regola settimanale che le prevede, in ora italiana come quelle vere. Dal
+    pezzo 4.4 le ore prenotabili si calcolano dalle regole: ha preso il posto
+    di crea_slot, sparito nel 4.6b con gli slot. Una regola parte sempre da
+    `inizio`, quindi le sessioni da 2 ore partono da lì ogni 2 ore.
     """
     roma = inizio.replace(tzinfo=timezone.utc).astimezone(ROME_TZ)
     fine = roma + timedelta(hours=ore)
@@ -273,12 +272,3 @@ def apri_ore(db, inizio, ore=1):
 def iso(inizio):
     """L'orario come lo manda il sito: ISO con l'offset UTC, come in GET /disponibilita/."""
     return inizio.replace(tzinfo=timezone.utc).isoformat()
-
-
-def crea_slot(db, start_time, duration_hours=1, is_available=True):
-    """Crea uno Slot direttamente sul database di test, senza passare dall'endpoint POST /slots/ (che richiederebbe un admin)."""
-    slot = Slot(start_time=start_time, duration_hours=duration_hours, is_available=is_available)
-    db.add(slot)
-    db.commit()
-    db.refresh(slot)
-    return slot

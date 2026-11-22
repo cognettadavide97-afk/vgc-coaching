@@ -7,7 +7,6 @@
 
 from datetime import datetime, timedelta, timezone
 
-from backend.models.slots import Slot
 from backend.models.users import User
 from backend.models.booking import Booking
 from backend.models.ora_prenotata import OraPrenotata
@@ -110,21 +109,14 @@ def test_analytics_esclude_prenotazioni_oltre_i_12_mesi(client, db):
     decisione esplicita: ora tutte e sei le metriche condividono la stessa
     finestra (12 mesi, MESI_FINESTRA_ANALYTICS in
     backend/routers/admin/dashboard.py). Creiamo la prenotazione
-    direttamente sul DB (non via POST /bookings/, che rifiuta slot nel
+    direttamente sul DB (non via POST /bookings/, che rifiuta orari nel
     passato) per simulare una sessione avvenuta ben oltre 12 mesi fa.
     """
     utente = crea_utente(client, email="storico@example.com")
 
-    slot_vecchio = Slot(
-        start_time=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=400),
-        duration_hours=1, is_available=False
-    )
-    db.add(slot_vecchio)
-    db.commit()
-    db.refresh(slot_vecchio)
-
     prenotazione_vecchia = Booking(
-        user_id=utente["id"], slot_id=slot_vecchio.id, start_time=slot_vecchio.start_time,
+        user_id=utente["id"],
+        start_time=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=400),
         duration_hours=1, price_cents=2000,
         service_type="bo3_sparring", status="no_show"
     )
@@ -166,29 +158,24 @@ def test_analytics_calcola_correttamente_le_metriche(client, db):
     utente_2 = crea_utente(client, nome="Cliente Due", email="due@example.com")
     ora = datetime.now(timezone.utc).replace(tzinfo=None)
 
-    def slot_passato(giorni_fa):
-        """Slot e orario di una prenotazione di `giorni_fa` giorni fa, pronti per Booking(**...)."""
-        s = Slot(start_time=ora - timedelta(days=giorni_fa), duration_hours=1, is_available=False)
-        db.add(s)
-        db.commit()
-        db.refresh(s)
-        return {"slot_id": s.id, "start_time": s.start_time}
+    def giorni_fa(giorni):
+        return ora - timedelta(days=giorni)
 
     # utente_1: una sola prenotazione, confermata e già passata → "cliente nuovo".
     db.add(Booking(
-        user_id=utente_1["id"], **slot_passato(5),
+        user_id=utente_1["id"], start_time=giorni_fa(5),
         duration_hours=1, price_cents=2000,
         service_type="vod_review", status="confirmed"
     ))
     # utente_2: due prenotazioni → "cliente ricorrente" — una confermata e
     # passata, una no_show (entrambe entro la finestra di 12 mesi).
     db.add(Booking(
-        user_id=utente_2["id"], **slot_passato(10),
+        user_id=utente_2["id"], start_time=giorni_fa(10),
         duration_hours=1, price_cents=4000,
         service_type="team_building", status="confirmed"
     ))
     db.add(Booking(
-        user_id=utente_2["id"], **slot_passato(3),
+        user_id=utente_2["id"], start_time=giorni_fa(3),
         duration_hours=1, price_cents=2000,
         service_type="vod_review", status="no_show"
     ))
@@ -303,13 +290,8 @@ def test_aggiorna_note_prenotazione(client, db):
 
 def test_data_creazione_prenotazione_in_ora_italiana(client, db):
     utente = crea_utente(client)
-    slot = Slot(start_time=datetime(2026, 7, 20, 12, 0), duration_hours=1, is_available=False)
-    db.add(slot)
-    db.commit()
-    db.refresh(slot)
-
     prenotazione = Booking(
-        user_id=utente["id"], slot_id=slot.id, start_time=slot.start_time,
+        user_id=utente["id"], start_time=datetime(2026, 7, 20, 12, 0),
         duration_hours=1, price_cents=2000, service_type="vod_review",
         # 22:30 UTC del 14 luglio = 00:30 del 15 luglio in Italia (CEST, UTC+2).
         created_at=datetime(2026, 7, 14, 22, 30)

@@ -3,8 +3,8 @@
 GET /disponibilita/ elenca le ore in vendita, calcolate da regole, blocchi,
 prenotazioni e impegni Google; POST /bookings/ riceve un orario e lo
 riverifica con lo stesso calcolo. Le pagine vecchie rimaste nella cache dei
-browser prenotano ancora per slot: il server ne ricava l'orario e applica
-la stessa verifica (ponte fino al pezzo 4.6).
+browser prenotavano per slot: fino al pezzo 4.6b il server ne ricavava
+l'orario, oggi ricevono un 422.
 
 Le ore diventano prenotabili con apri_ore (conftest.py). L'agenda Google è
 vuota e l'orizzonte aperto per tutti i test (conftest.py), salvo dove un
@@ -19,7 +19,7 @@ from backend.services import disponibilita_service
 from backend.services.calendar_service import CalendarioNonRaggiungibile
 # Importata qui, prima che la fixture orizzonte_aperto la sostituisca.
 from backend.services.disponibilita_service import fine_orizzonte as fine_orizzonte_vera
-from conftest import admin_headers, apri_ore, crea_slot, iso
+from conftest import admin_headers, apri_ore, iso
 from test_booking import rome_naive_utc
 
 LUNEDI_15 = rome_naive_utc(2030, 1, 7, 15)
@@ -132,41 +132,36 @@ def test_un_orario_senza_fuso_viene_respinto(client, db):
     assert res.status_code == 422
 
 
-def test_serve_esattamente_uno_fra_orario_e_slot(client, db):
-    utente = utente_db(db)
+def test_senza_orario_la_prenotazione_viene_respinta(client, db):
     apri_ore(db, LUNEDI_15)
-    slot = crea_slot(db, LUNEDI_15)
 
-    assert prenota(client, utente).status_code == 422
-    assert prenota(client, utente, start_time=iso(LUNEDI_15), slot_id=slot.id).status_code == 422
+    assert prenota(client, utente_db(db)).status_code == 422
 
 
-# ─── pagine vecchie: prenotazione per slot ────────────────────
-
-def test_una_pagina_vecchia_prenota_per_slot_e_lo_slot_si_segna_occupato(client, db):
+def test_la_prenotazione_non_espone_piu_gli_slot(client, db):
     apri_ore(db, LUNEDI_15)
-    slot = crea_slot(db, LUNEDI_15)
 
-    res = prenota(client, utente_db(db), slot_id=slot.id)
+    res = prenota(client, utente_db(db), start_time=iso(LUNEDI_15))
 
     assert res.status_code == 200, res.text
-    assert res.json()["slot_id"] == slot.id
-    db.refresh(slot)
-    # Così la lista della pagina vecchia smette di offrirlo.
-    assert slot.is_available is False
-    assert db.query(Booking).one().start_time == LUNEDI_15
+    assert "slot_id" not in res.json()
+    assert "slot_id_secondario" not in res.json()
 
 
-def test_uno_slot_che_nessuna_regola_prevede_non_si_prenota_piu(client, db):
-    # Uno slot creato a mano dal pannello, senza regola: dal 4.4 chi decide è
-    # il calcolo (decisione "aperture extra" nel pezzo 4.5).
-    slot = crea_slot(db, LUNEDI_15)
+# ─── pagine vecchie: dal 4.6b nessun ponte ────────────────────
 
-    res = prenota(client, utente_db(db), slot_id=slot.id)
+def test_una_pagina_vecchia_che_prenota_per_slot_riceve_un_errore_e_non_prenota(client, db):
+    # Le pagine rimaste nella cache dei browser (voce 46) mandano uno slot e
+    # nessun orario. Dal 4.6b il server non conosce più gli slot: il campo
+    # si ignora, manca l'orario e la richiesta riceve un 422. Un errore
+    # visibile e innocuo: nessuna ora venduta, nessuna email, e una nuova
+    # visita al sito carica la pagina di oggi.
+    apri_ore(db, LUNEDI_15)
 
-    assert res.status_code == 400
-    db.refresh(slot)
-    assert slot.is_available is True
+    res = prenota(client, utente_db(db), slot_id=1)
+
+    assert res.status_code == 422
+    assert db.query(Booking).count() == 0
 
 
 # ─── orizzonte e regole ───────────────────────────────────────

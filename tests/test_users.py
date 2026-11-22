@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 from backend.models.users import User
 from backend.models.booking import Booking
-from conftest import crea_slot, studente_cookies
+from conftest import studente_cookies
 
 # Istante fisso invece di "adesso": le asserzioni sulla data formattata
 # devono valere sempre, non solo il giorno in cui girano i test.
@@ -28,9 +28,9 @@ def crea_studente(db, email="studente@example.com", nome="Studente Test"):
     return utente
 
 
-def crea_prenotazione(db, utente, slot, **campi):
+def crea_prenotazione(db, utente, inizio, **campi):
     prenotazione = Booking(
-        user_id=utente.id, slot_id=slot.id, start_time=slot.start_time,
+        user_id=utente.id, start_time=inizio,
         duration_hours=campi.get("duration_hours", 1),
         price_cents=campi.get("price_cents", 2000),
         service_type=campi.get("service_type", "vod_review"),
@@ -71,10 +71,8 @@ def test_studente_vede_solo_le_proprie_prenotazioni(client, db):
     mio = crea_studente(db, email="mio@example.com", nome="Studente Mio")
     altro = crea_studente(db, email="altro@example.com", nome="Studente Altro")
 
-    slot_mio = crea_slot(db, GENNAIO, is_available=False)
-    slot_altro = crea_slot(db, GENNAIO + timedelta(hours=2), is_available=False)
-    prenotazione_mia = crea_prenotazione(db, mio, slot_mio, service_type="vod_review")
-    prenotazione_altrui = crea_prenotazione(db, altro, slot_altro, service_type="team_building")
+    prenotazione_mia = crea_prenotazione(db, mio, GENNAIO, service_type="vod_review")
+    prenotazione_altrui = crea_prenotazione(db, altro, GENNAIO + timedelta(hours=2), service_type="team_building")
 
     risposta = client.get(
         "/users/me/prenotazioni",
@@ -108,12 +106,9 @@ def test_prenotazioni_ordinate_dalla_piu_recente(client, db):
     # Inserite in ordine cronologico crescente, così un eventuale
     # ordinamento sbagliato (per id, o senza .desc()) le restituirebbe
     # nell'ordine opposto a quello atteso.
-    slot_vecchio = crea_slot(db, GENNAIO - timedelta(days=7), is_available=False)
-    slot_medio = crea_slot(db, GENNAIO, is_available=False)
-    slot_nuovo = crea_slot(db, GENNAIO + timedelta(days=7), is_available=False)
-    crea_prenotazione(db, utente, slot_vecchio)
-    crea_prenotazione(db, utente, slot_medio)
-    crea_prenotazione(db, utente, slot_nuovo)
+    crea_prenotazione(db, utente, GENNAIO - timedelta(days=7))
+    crea_prenotazione(db, utente, GENNAIO)
+    crea_prenotazione(db, utente, GENNAIO + timedelta(days=7))
 
     risposta = client.get(
         "/users/me/prenotazioni",
@@ -129,9 +124,8 @@ def test_prenotazione_esposta_con_i_campi_attesi(client, db):
     """La risposta è costruita a mano, senza response_model: nessuno
     schema Pydantic la valida, quindi i campi vanno controllati qui."""
     utente = crea_studente(db)
-    slot = crea_slot(db, GENNAIO, duration_hours=2, is_available=False)
     prenotazione = crea_prenotazione(
-        db, utente, slot,
+        db, utente, GENNAIO,
         duration_hours=2, service_type="bo3_sparring", status="confirmed"
     )
 
@@ -163,8 +157,7 @@ def test_ora_legale_convertita_con_offset_estivo(client, db):
     mostrato con due ore di scarto, non una."""
     utente = crea_studente(db)
     luglio = datetime(2026, 7, 15, 14, 30, tzinfo=timezone.utc).replace(tzinfo=None)
-    slot = crea_slot(db, luglio, is_available=False)
-    crea_prenotazione(db, utente, slot)
+    crea_prenotazione(db, utente, luglio)
 
     risposta = client.get(
         "/users/me/prenotazioni",

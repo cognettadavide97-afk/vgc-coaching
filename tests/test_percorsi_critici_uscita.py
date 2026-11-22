@@ -2,7 +2,7 @@
 #
 # Cosa il sistema manda fuori, e in che forma. Quattro destinazioni:
 #
-#   1. il browser pubblico   -> GET /slots/ (orari con offset esplicito)
+#   1. il browser pubblico   -> GET /disponibilita/ (orari con offset esplicito)
 #   2. il pannello admin     -> GET /admin/dashboard (numeri di sintesi)
 #   3. i servizi esterni     -> Google Calendar, Gmail, webhook Discord
 #   4. Google Drive          -> il dump SQL del backup
@@ -24,12 +24,11 @@ import pytest
 from backend.models.booking import Booking
 from backend.models.package import Package
 from backend.models.review import Review
-from backend.models.slots import Slot
 from backend.models.users import User
 from backend.services import calendar_service, discord_service, email_service
 from backend.services.backup_service import RIGHE_PER_INSERT, crea_dump_sql
 from backend.services.timezone_service import ROME_TZ, formatta_data_ora_rome
-from conftest import admin_headers, apri_ore, crea_slot
+from conftest import admin_headers, apri_ore
 
 ORA = datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -54,39 +53,22 @@ def crea_utente_db(db, email="cliente@example.com", nome="Cliente"):
 
 # ─── 1. VERSO IL BROWSER PUBBLICO ────────────────────────────
 
-def test_gli_slot_pubblici_escono_con_loffset_utc_esplicito(client, db):
+def test_le_ore_pubbliche_escono_con_loffset_utc_esplicito(client, db):
     """Il database contiene orari senza fuso: l'API ne dichiara uno in uscita.
 
-    Senza l'offset, il JavaScript del browser leggerebbe "15:00" come ora
+    Senza l'offset, il JavaScript del browser leggerebbe "13:00" come ora
     locale del dispositivo e mostrerebbe l'orario sbagliato a chiunque non
-    sia su UTC (backend/schemas/slots.py:68-78).
+    sia su UTC (routers/disponibilita.py). Fino al pezzo 4.6b lo stesso test
+    guardava GET /slots/.
     """
-    crea_slot(db, datetime(2030, 7, 15, 13, 0))   # 15:00 italiane, ora legale
+    apri_ore(db, datetime(2030, 7, 15, 13, 0))   # 15:00 italiane, ora legale
 
-    res = client.get("/slots/")
+    res = client.get("/disponibilita/")
 
     assert res.status_code == 200, res.text
-    assert res.json()[0]["start_time"] == "2030-07-15T13:00:00+00:00"
-
-
-def test_gli_slot_pubblici_non_espongono_i_motivi_del_blocco(client, db):
-    """La risposta pubblica contiene solo i quattro campi di SlotResponse."""
-    crea_slot(db, ORA + timedelta(days=7))
-
-    res = client.get("/slots/")
-
-    assert set(res.json()[0].keys()) == {"id", "start_time", "duration_hours", "is_available"}
-
-
-def test_uno_slot_occupato_non_compare_nella_lista_pubblica(client, db):
-    """Il form pubblico riceve solo ciò che è davvero prenotabile."""
-    libero = crea_slot(db, ORA + timedelta(days=7))
-    crea_slot(db, ORA + timedelta(days=8), is_available=False)
-    crea_slot(db, ORA - timedelta(days=1))   # passato, ma ancora is_available=True
-
-    res = client.get("/slots/")
-
-    assert [s["id"] for s in res.json()] == [libero.id]
+    # La regola è settimanale: il 15 luglio 2030 è una delle sue occorrenze,
+    # non la prima.
+    assert "2030-07-15T13:00:00+00:00" in res.json()["1"]
 
 
 # ─── 2. VERSO IL PANNELLO ADMIN ──────────────────────────────
@@ -94,13 +76,12 @@ def test_uno_slot_occupato_non_compare_nella_lista_pubblica(client, db):
 def test_la_dashboard_riassume_prenotazioni_incassi_e_voti(client, db):
     """I cinque numeri della schermata iniziale del pannello."""
     utente = crea_utente_db(db)
-    slot_passato = crea_slot(db, ORA - timedelta(days=3), is_available=False)
     # Fra una settimana, all'ora piena: l'occorrenza di oggi della stessa
     # regola settimanale è già iniziata, quindi la prima in vendita è questa.
     ora_libera = ora_piena_fra(1)
     apri_ore(db, ora_libera)
 
-    confermata = Booking(user_id=utente.id, slot_id=slot_passato.id, start_time=slot_passato.start_time, duration_hours=1,
+    confermata = Booking(user_id=utente.id, start_time=ORA - timedelta(days=3), duration_hours=1,
                          price_cents=2000, service_type="vod_review", status="confirmed")
     db.add(confermata)
     db.commit()
@@ -124,16 +105,16 @@ def test_la_dashboard_riassume_prenotazioni_incassi_e_voti(client, db):
     assert len(dati["prossimi_slot_liberi"]) == 5
 
 
-def test_la_dashboard_mostra_le_ore_calcolate_non_la_tabella_degli_slot(client, db):
+def test_la_dashboard_mostra_le_ore_calcolate(client, db):
     """Pezzo 4.5a: i prossimi orari liberi sono quelli che il sito vende.
 
-    Uno slot della vecchia tabella senza una regola che lo preveda non si
-    vende dal 4.4; un'ora della regola, senza slot, sì.
+    Fino al 4.6b il test aggiungeva anche uno slot della vecchia tabella,
+    senza una regola che lo prevedesse, per provare che la dashboard non lo
+    mostrava.
     """
-    crea_slot(db, ORA + timedelta(days=3))
     ora_libera = ora_piena_fra(1)
     apri_ore(db, ora_libera)
-    # Prenotata per orario, senza slot: la prima occorrenza esce dalla lista.
+    # Prenotata: la prima occorrenza esce dalla lista.
     utente = crea_utente_db(db)
     db.add(Booking(user_id=utente.id, start_time=ora_libera, duration_hours=1,
                    price_cents=2000, service_type="vod_review", status="confirmed"))
@@ -179,8 +160,7 @@ def test_la_dashboard_senza_dati_non_restituisce_valori_nulli_al_posto_degli_zer
 def test_una_prenotazione_cancellata_sparisce_dagli_incassi_ma_non_dal_totale(client, db):
     """Le due metriche contano cose diverse."""
     utente = crea_utente_db(db)
-    slot = crea_slot(db, ORA + timedelta(days=7), is_available=False)
-    db.add(Booking(user_id=utente.id, slot_id=slot.id, start_time=slot.start_time, duration_hours=1,
+    db.add(Booking(user_id=utente.id, start_time=ORA + timedelta(days=7), duration_hours=1,
                    price_cents=2000, service_type="vod_review", status="cancelled"))
     db.commit()
 
@@ -203,8 +183,7 @@ def prepara_incassi(db):
                    durata_sessione_ore=2, prezzo_cents=13000, created_at=ORA - timedelta(hours=2)))
 
     def prenotazione(utente, ore_da_adesso, prezzo_cents, stato):
-        slot = crea_slot(db, ORA + timedelta(hours=ore_da_adesso), is_available=False)
-        db.add(Booking(user_id=utente.id, slot_id=slot.id, start_time=slot.start_time, duration_hours=1,
+        db.add(Booking(user_id=utente.id, start_time=ORA + timedelta(hours=ore_da_adesso), duration_hours=1,
                        price_cents=prezzo_cents, service_type="vod_review", status=stato))
 
     prenotazione(luca, -3, 4000, "cancelled")   # cancellata: mai incassata

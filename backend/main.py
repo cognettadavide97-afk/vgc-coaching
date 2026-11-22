@@ -36,7 +36,6 @@ from slowapi.middleware import SlowAPIMiddleware
 from backend.rate_limit import limiter
 from backend.scheduler import avvia_scheduler
 
-import backend.routers.slots as slots
 import backend.routers.booking as bookings
 import backend.routers.users as users
 import backend.routers.admin as admin
@@ -151,7 +150,6 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-app.include_router(slots.router)
 app.include_router(bookings.router)
 app.include_router(users.router)
 app.include_router(admin.router)

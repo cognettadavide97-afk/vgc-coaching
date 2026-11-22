@@ -9,16 +9,17 @@ from sqlalchemy.orm import Session
 from backend.models.booking import Booking
 from backend.models.ora_prenotata import OraPrenotata
 from backend.models.package import Package
-from backend.models.slots import Slot
 from backend.services.calendar_service import elimina_evento_calendario
 
 
 def libera_slot_prenotazione(prenotazione: Booking, db: Session):
-    """Elimina l'evento su Google Calendar e rende di nuovo liberi gli slot e le ore.
+    """Elimina l'evento su Google Calendar e rende di nuovo libere le ore.
 
-    Gestisce anche lo slot secondario delle sessioni da 2 ore. Non esegue
-    il commit: lo fa il chiamante, insieme al cambio di stato della
-    prenotazione, così le due modifiche restano nella stessa transazione.
+    Il nome viene da quando liberava gli slot (fino al pezzo 4.6b): resta per
+    non toccare i chiamanti, fra cui due file della lista NON TOCCARE di
+    CLAUDE.md. Non esegue il commit: lo fa il chiamante, insieme al cambio di
+    stato della prenotazione, così le due modifiche restano nella stessa
+    transazione.
     """
     if prenotazione.calendar_event_id:
         # L'id si dimentica solo se Google conferma. Se la cancellazione non
@@ -31,22 +32,14 @@ def libera_slot_prenotazione(prenotazione: Booking, db: Session):
         if elimina_evento_calendario(prenotazione.calendar_event_id):
             prenotazione.calendar_event_id = None
 
-    # Gli slot tornano liberi in ogni caso, anche con Google irraggiungibile:
-    # sono due fatti separati, e un guasto esterno non deve togliere dalla
-    # vendita un'ora che il cliente ha appena liberato.
-    slot = db.query(Slot).filter(Slot.id == prenotazione.slot_id).first()
-    if slot:
-        slot.is_available = True
-
-    if prenotazione.slot_id_secondario:
-        slot_secondario = db.query(Slot).filter(Slot.id == prenotazione.slot_id_secondario).first()
-        if slot_secondario:
-            slot_secondario.is_available = True
-
-    # Anche le ore vendute (models/ora_prenotata.py), per lo stesso motivo
-    # degli slot. Solo quelle di questa prenotazione: se l'ora fosse già
-    # passata a un altro cliente, la sua riga ha un altro booking_id e resta.
-    # La DELETE parte subito, ma nella transazione del chiamante.
+    # Le ore vendute (models/ora_prenotata.py) tornano libere in ogni caso,
+    # anche con Google irraggiungibile: sono due fatti separati, e un guasto
+    # esterno non deve togliere dalla vendita un'ora che il cliente ha appena
+    # liberato. Fino al pezzo 4.6b la stessa regola valeva per gli slot.
+    # Solo le ore di questa prenotazione: se l'ora fosse già passata a un
+    # altro cliente, la sua riga ha un altro booking_id e resta. Una sessione
+    # da 2 ore ha due righe, e la DELETE le prende entrambe. Parte subito, ma
+    # nella transazione del chiamante.
     db.query(OraPrenotata).filter(OraPrenotata.booking_id == prenotazione.id).delete()
 
 

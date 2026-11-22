@@ -14,7 +14,7 @@ from sqlalchemy import event
 from backend.models.booking import Booking
 from backend.models.ora_prenotata import OraPrenotata
 from backend.models.users import User
-from conftest import TEST_ENGINE, admin_headers, apri_ore, crea_slot, iso, studente_cookies
+from conftest import TEST_ENGINE, admin_headers, apri_ore, iso, studente_cookies
 
 # Lunedì 7 gennaio 2030, 15:00 italiane (14:00 UTC, ora solare).
 from test_booking import INIZIO
@@ -126,8 +126,6 @@ def test_la_stessa_ora_non_si_vende_due_volte(client, db):
     utente = utente_db(db)
     altro = utente_db(db, email="altro@example.com")
     apri_ore(db, INIZIO)
-    # Solo per la chiave esterna della prenotazione dell'intruso.
-    slot_altro = crea_slot(db, INIZIO + timedelta(days=7), is_available=False)
     # Stesso formato con cui SQLAlchemy salva le date su SQLite: con un
     # formato diverso le due ore sarebbero stringhe diverse e non si
     # scontrerebbero.
@@ -140,10 +138,10 @@ def test_la_stessa_ora_non_si_vende_due_volte(client, db):
             scattato.append(True)
             c = conn.connection.cursor()
             c.execute(
-                "INSERT INTO bookings (user_id, slot_id, start_time, duration_hours, price_cents, "
+                "INSERT INTO bookings (user_id, start_time, duration_hours, price_cents, "
                 "service_type, status, reminder_sent, review_email_sent) "
-                "VALUES (?, ?, ?, 1, 2000, 'vod_review', 'confirmed', 0, 0)",
-                (altro.id, slot_altro.id, inizio_sqlite)
+                "VALUES (?, ?, 1, 2000, 'vod_review', 'confirmed', 0, 0)",
+                (altro.id, inizio_sqlite)
             )
             c.execute("INSERT INTO ore_prenotate (inizio, booking_id) VALUES (?, ?)",
                       (inizio_sqlite, c.lastrowid))

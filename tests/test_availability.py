@@ -252,12 +252,13 @@ def test_il_blocco_invernale_usa_lo_scarto_giusto_e_non_uno_fisso(db):
 
 # ─── ENDPOINT DEGLI SLOT ──────────────────────────────────────
 
-def test_gli_endpoint_degli_slot_del_pannello_non_esistono_piu(client, db):
-    """Lista, sincronizzazione, eliminazione e sblocco degli slot, e la creazione a mano.
+def test_gli_endpoint_degli_slot_non_esistono_piu(client, db):
+    """Lista, sincronizzazione, eliminazione e sblocco degli slot, la creazione a mano e la lista pubblica.
 
-    Il pannello non li chiama dal 4.5b; dal 4.6a non esistono. GET /slots/
-    resta fino al 4.6b per le pagine vecchie nella cache dei browser, quindi
-    POST sullo stesso indirizzo risponde 405 e non 404.
+    Il pannello non li chiama dal 4.5b; dal 4.6a non esistono. GET /slots/,
+    letta solo dalle pagine vecchie nella cache dei browser, è sparita nel
+    4.6b: nei log di Railway nessun visitatore la chiamava più dopo il 4.4b
+    (misurato il 2026-11-22).
     """
     chiamate = [
         client.get("/admin/slots", headers=admin_headers()),
@@ -265,6 +266,7 @@ def test_gli_endpoint_degli_slot_del_pannello_non_esistono_piu(client, db):
         client.delete("/admin/slots/1", headers=admin_headers()),
         client.post("/admin/slots/1/sblocca", headers=admin_headers()),
         client.post("/slots/", headers=admin_headers(), json={"start_time": "2030-07-15T18:00:00", "duration_hours": 1}),
+        client.get("/slots/"),
     ]
 
-    assert [r.status_code for r in chiamate] == [404, 404, 404, 404, 405]
+    assert [r.status_code for r in chiamate] == [404, 404, 404, 404, 404, 404]

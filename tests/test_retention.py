@@ -9,7 +9,6 @@
 from datetime import datetime, timedelta, timezone
 
 from backend.models.users import User
-from backend.models.slots import Slot
 from backend.models.booking import Booking
 from backend.models.package import Package
 from backend.services.retention_service import anonimizza_clienti_inattivi, SUFFISSO_EMAIL_ANONIMIZZATA
@@ -56,15 +55,9 @@ def test_non_anonimizza_cliente_con_prenotazione_recente(db):
     # essere toccato.
     utente = crea_utente_db(db, created_at=VECCHIO)
 
-    slot = Slot(start_time=ORA + timedelta(days=5), duration_hours=1, is_available=False)
-    db.add(slot)
-    db.commit()
-    db.refresh(slot)
-
     prenotazione = Booking(
         user_id=utente.id,
-        slot_id=slot.id,
-        start_time=slot.start_time,
+        start_time=ORA + timedelta(days=5),
         duration_hours=1,
         price_cents=2000,
         service_type="vod_review",

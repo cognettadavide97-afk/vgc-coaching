@@ -1,13 +1,12 @@
-"""L'orario di una prenotazione si legge dalla prenotazione, non dallo slot (pezzo 4.3a, P9).
+"""L'orario di una prenotazione si legge dalla prenotazione (pezzo 4.3a, P9).
 
-Ogni test costruisce una prenotazione il cui slot dice un orario e la
-prenotazione un altro. Nella realtà i due coincidono sempre (create_booking
-copia l'uno nell'altro), quindi la situazione è artificiale: è quella del
-pezzo 4.4, in cui la prenotazione non avrà più uno slot. Se un punto del
-codice risponde con l'orario dello slot, lo sta ancora leggendo da lì e
-smetterà di funzionare quando gli slot spariranno.
+Un test per ciascuno degli undici punti del codice che leggono l'orario.
 
-Un test per ciascuno degli undici punti che leggono l'orario.
+Fino al pezzo 4.6b ogni test dava allo slot collegato un orario diverso da
+quello della prenotazione: se un punto rispondeva con l'orario dello slot,
+lo stava ancora leggendo da lì, e avrebbe smesso di funzionare con la
+rimozione degli slot. Dal 4.6b gli slot non esistono più e quel rischio
+nemmeno; i test restano come copertura degli undici punti.
 """
 
 import csv
@@ -21,7 +20,7 @@ from backend.models.users import User
 from backend.services import disponibilita_service
 from backend.services.disponibilita_service import calcola_disponibilita
 from backend.services.timezone_service import ROME_TZ, ora_utc_naive
-from conftest import TestingSessionLocal, admin_headers, crea_slot, iso, studente_cookies
+from conftest import TestingSessionLocal, admin_headers, iso, studente_cookies
 
 # 16/07/2030, martedì d'estate: le 18:00 italiane sono le 16:00 UTC, le 15:00
 # italiane le 13:00 UTC.
@@ -37,11 +36,9 @@ def utente_db(db):
     return utente
 
 
-def prenotazione_spostata(db, utente, ora_prenotazione, ora_slot, **campi):
-    """Prenotazione con il proprio orario diverso da quello del suo slot."""
-    slot = crea_slot(db, ora_slot, is_available=False)
+def prenotazione_alle(db, utente, inizio, **campi):
     prenotazione = Booking(
-        user_id=utente.id, slot_id=slot.id, start_time=ora_prenotazione,
+        user_id=utente.id, start_time=inizio,
         duration_hours=1, price_cents=campi.get("price_cents", 2000),
         service_type="vod_review", status=campi.get("status", "confirmed"),
         review_token=campi.get("review_token"),
@@ -57,9 +54,9 @@ def prenotazione_spostata(db, utente, ora_prenotazione, ora_slot, **campi):
 def test_il_limite_di_prenotazioni_attive_guarda_l_orario_della_prenotazione(client, db):
     utente = utente_db(db)
     adesso = ora_utc_naive()
-    # Due prenotazioni future con lo slot nel passato: sono attive.
+    # Due prenotazioni future: sono attive.
     for giorni in (3, 4):
-        prenotazione_spostata(db, utente, adesso + timedelta(days=giorni), adesso - timedelta(days=giorni))
+        prenotazione_alle(db, utente, adesso + timedelta(days=giorni))
 
     # Il limite si controlla prima delle ore in vendita: non serve una regola.
     res = client.post("/bookings/", json={
@@ -74,8 +71,8 @@ def test_il_limite_di_prenotazioni_attive_guarda_l_orario_della_prenotazione(cli
 def test_la_cancellazione_del_cliente_guarda_l_orario_della_prenotazione(client, db):
     utente = utente_db(db)
     adesso = ora_utc_naive()
-    # Sessione futura con lo slot nel passato: si può ancora cancellare.
-    prenotazione = prenotazione_spostata(db, utente, adesso + timedelta(days=3), adesso - timedelta(days=3))
+    # Sessione futura: si può ancora cancellare.
+    prenotazione = prenotazione_alle(db, utente, adesso + timedelta(days=3))
 
     res = client.patch(
         f"/bookings/{prenotazione.id}/cancella",
@@ -88,7 +85,7 @@ def test_la_cancellazione_del_cliente_guarda_l_orario_della_prenotazione(client,
 # ─── pannello: lista, CSV, dashboard, analytics ───────────────
 
 def test_la_lista_del_pannello_mostra_l_orario_della_prenotazione(client, db):
-    prenotazione_spostata(db, utente_db(db), ORE_18_ROMA, ORE_15_ROMA)
+    prenotazione_alle(db, utente_db(db), ORE_18_ROMA)
 
     res = client.get("/admin/prenotazioni", headers=admin_headers())
 
@@ -97,7 +94,7 @@ def test_la_lista_del_pannello_mostra_l_orario_della_prenotazione(client, db):
 
 
 def test_l_export_csv_riporta_l_orario_della_prenotazione(client, db):
-    prenotazione_spostata(db, utente_db(db), ORE_18_ROMA, ORE_15_ROMA)
+    prenotazione_alle(db, utente_db(db), ORE_18_ROMA)
 
     res = client.get("/admin/export/csv", headers=admin_headers())
 
@@ -114,7 +111,7 @@ def test_la_dashboard_conta_oggi_la_prenotazione_di_oggi(client, db):
         hour=12, minute=0, second=0, microsecond=0
     )
     oggi = mezzogiorno_roma.astimezone(timezone.utc).replace(tzinfo=None)
-    prenotazione_spostata(db, utente_db(db), oggi, oggi + timedelta(days=10))
+    prenotazione_alle(db, utente_db(db), oggi)
 
     dati = client.get("/admin/dashboard", headers=admin_headers()).json()
 
@@ -123,9 +120,8 @@ def test_la_dashboard_conta_oggi_la_prenotazione_di_oggi(client, db):
 
 def test_le_analytics_contano_la_sessione_nel_mese_della_prenotazione(client, db):
     adesso = ora_utc_naive()
-    # Prenotazione di 10 giorni fa, slot di 400 giorni fa: fuori dalla
-    # finestra di 12 mesi solo se si guarda lo slot.
-    prenotazione_spostata(db, utente_db(db), adesso - timedelta(days=10), adesso - timedelta(days=400))
+    # Prenotazione di 10 giorni fa: dentro la finestra di 12 mesi.
+    prenotazione_alle(db, utente_db(db), adesso - timedelta(days=10))
 
     dati = client.get("/admin/analytics", headers=admin_headers()).json()
 
@@ -134,8 +130,8 @@ def test_le_analytics_contano_la_sessione_nel_mese_della_prenotazione(client, db
 
 def test_l_incasso_conta_la_sessione_svolta_secondo_la_prenotazione(client, db):
     adesso = ora_utc_naive()
-    # Sessione di due giorni fa, slot futuro: è svolta, quindi incassata.
-    prenotazione_spostata(db, utente_db(db), adesso - timedelta(days=2), adesso + timedelta(days=2))
+    # Sessione di due giorni fa: è svolta, quindi incassata.
+    prenotazione_alle(db, utente_db(db), adesso - timedelta(days=2))
 
     dati = client.get("/admin/dashboard", headers=admin_headers()).json()
 
@@ -146,7 +142,7 @@ def test_l_incasso_conta_la_sessione_svolta_secondo_la_prenotazione(client, db):
 
 def test_lo_storico_dello_studente_mostra_l_orario_della_prenotazione(client, db):
     utente = utente_db(db)
-    prenotazione_spostata(db, utente, ORE_18_ROMA, ORE_15_ROMA)
+    prenotazione_alle(db, utente, ORE_18_ROMA)
 
     res = client.get("/users/me/prenotazioni", cookies=studente_cookies(utente.id, utente.email))
 
@@ -164,9 +160,9 @@ def test_il_promemoria_parte_secondo_l_orario_della_prenotazione(db, monkeypatch
     monkeypatch.setattr(scheduler_module, "invia_promemoria_cliente", lambda **kw: inviati.append(kw) or True)
     monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: None)
     adesso = ora_utc_naive().replace(second=0, microsecond=0)
-    # Sessione fra 2 ore (dentro le 24 del promemoria), slot fra 10 giorni.
+    # Sessione fra 2 ore, dentro le 24 del promemoria.
     inizio = adesso + timedelta(hours=2)
-    prenotazione_spostata(db, utente_db(db), inizio, adesso + timedelta(days=10))
+    prenotazione_alle(db, utente_db(db), inizio)
 
     assert scheduler_module.controlla_e_invia_promemoria() == 1
     ora_roma = inizio.replace(tzinfo=timezone.utc).astimezone(ROME_TZ)
@@ -178,9 +174,8 @@ def test_la_richiesta_di_recensione_parte_secondo_l_orario_della_prenotazione(db
     inviate = []
     monkeypatch.setattr(scheduler_module, "invia_richiesta_recensione", lambda **kw: inviate.append(kw) or True)
     adesso = ora_utc_naive()
-    # Sessione di 3 ore fa (conclusa), slot fra 10 giorni.
-    prenotazione_spostata(db, utente_db(db), adesso - timedelta(hours=3), adesso + timedelta(days=10),
-                          review_token="token-di-prova")
+    # Sessione di 3 ore fa: conclusa.
+    prenotazione_alle(db, utente_db(db), adesso - timedelta(hours=3), review_token="token-di-prova")
 
     assert scheduler_module.controlla_e_invia_richieste_recensione() == 1
     assert len(inviate) == 1
@@ -190,11 +185,10 @@ def test_la_richiesta_di_recensione_parte_secondo_l_orario_della_prenotazione(db
 
 def test_il_calcolo_toglie_l_ora_della_prenotazione(db, monkeypatch):
     monkeypatch.setattr(disponibilita_service, "leggi_eventi_calendario", lambda da, a: [])
-    # Regola del martedì 15-19; la prenotazione occupa le 15, il suo slot è
-    # una settimana dopo.
+    # Regola del martedì 15-19; la prenotazione occupa le 15.
     db.add(AvailabilityRule(giorno_settimana=1, ora_inizio=time(15), ora_fine=time(19), durata_slot_ore=1))
     db.commit()
-    prenotazione_spostata(db, utente_db(db), ORE_15_ROMA, ORE_15_ROMA + timedelta(days=7))
+    prenotazione_alle(db, utente_db(db), ORE_15_ROMA)
 
     libere = calcola_disponibilita(db, datetime(2030, 7, 16), datetime(2030, 7, 17))
 

@@ -11,7 +11,11 @@ from sqlalchemy import engine_from_config
 # Import necessario anche se i nomi non vengono usati: è l'esecuzione delle
 # classi a registrare le tabelle in Base.metadata. Senza, Alembic non
 # vedrebbe alcun model.
-from backend.models import User, Slot, Booking, ClientNote, AvailabilityRule, AvailabilityException
+#
+# Slot è sparito nel pezzo 4.6b, la tabella no: fino alla migrazione del
+# 4.6c un'autogenerazione proporrebbe di eliminare `slots` e le due colonne
+# slot_id di `bookings`. È proprio quella migrazione, da scrivere a mano.
+from backend.models import User, Booking, ClientNote, AvailabilityRule, AvailabilityException
 from backend.database import Base
 # Schema atteso secondo il codice: Alembic lo confronta con il database
 # reale in fase di autogenerazione. Le migrazioni delicate restano scritte

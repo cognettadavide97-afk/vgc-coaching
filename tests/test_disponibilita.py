@@ -13,6 +13,7 @@ Le date sono fisse e lontane nel futuro, così "adesso" non le tocca: il
 from datetime import date, datetime, time, timedelta
 
 import pytest
+from sqlalchemy import event
 
 from backend.models.availability_exception import AvailabilityException
 from backend.models.availability_rule import AvailabilityRule
@@ -22,7 +23,7 @@ from backend.services import disponibilita_service
 from backend.services.calendar_service import CalendarioNonRaggiungibile
 from backend.services.disponibilita_service import calcola_disponibilita
 from backend.services.timezone_service import ora_utc_naive
-from conftest import crea_slot
+from conftest import TEST_ENGINE
 
 MARTEDI = date(2030, 7, 16)
 INIZIO_GIORNO = datetime(2030, 7, 16, 0, 0)
@@ -54,8 +55,7 @@ def prenotazione(db, inizio_utc, durata=1, status="confirmed"):
         utente = User(nome="Cliente", email="c@example.com", categoria="senior")
         db.add(utente)
         db.commit()
-    slot = crea_slot(db, inizio_utc, is_available=False)
-    db.add(Booking(user_id=utente.id, slot_id=slot.id, start_time=slot.start_time, duration_hours=durata,
+    db.add(Booking(user_id=utente.id, start_time=inizio_utc, duration_hours=durata,
                    price_cents=2000 * durata, service_type="vod_review", status=status))
     db.commit()
 
@@ -205,11 +205,24 @@ def test_l_ora_legale_sposta_l_orario_utc(db):
     assert libere[1] == [datetime(2027, 3, 21, 14), datetime(2027, 3, 28, 13)]
 
 
-def test_il_calcolo_non_salva_nulla(db):
-    """Chiamarlo non cambia il database: niente slot generati."""
-    from backend.models.slots import Slot
+def test_il_calcolo_non_scrive_nel_database(db):
+    """Chiamarlo legge soltanto: le ore si calcolano, non si salvano (P9).
+
+    Fino al pezzo 4.6b il test contava gli slot generati, che dovevano
+    restare zero. Senza la tabella slots guarda gli statement eseguiti: un
+    INSERT, UPDATE o DELETE qualsiasi, su qualunque tabella, lo fa fallire.
+    """
     regola(db, 15, 19)
+    scritture = []
 
-    calcola_disponibilita(db, INIZIO_GIORNO, FINE_GIORNO)
+    def registra(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().split()[0].upper() in ("INSERT", "UPDATE", "DELETE"):
+            scritture.append(statement)
 
-    assert db.query(Slot).count() == 0
+    event.listen(TEST_ENGINE, "before_cursor_execute", registra)
+    try:
+        calcola_disponibilita(db, INIZIO_GIORNO, FINE_GIORNO)
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", registra)
+
+    assert scritture == []

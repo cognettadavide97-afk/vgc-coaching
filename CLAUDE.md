@@ -29,15 +29,13 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
 
 - `routers/admin/clients.py` — il `db.flush()` prima dei due bulk delete; toglierlo rompe la FK
   `package_id` su MySQL con un 1451 sull'endpoint del diritto all'oblio (B1, intervento 2).
-- `models/slots.py` — `blocked_external`/`blocked_admin` sono l'unico modo per distinguere uno slot
-  **bloccato** da uno **prenotato**: entrambi falsi con `is_available` falso significa venduto (B2, 4-5).
 - `routers/admin/bookings.py` — le due guardie 409 prima di `libera_slot_prenotazione`: senza, si
   rimette in vendita l'orario del cliente subentrato (B3, intervento 3).
 - `services/booking_service.py` — l'id evento si azzera **solo** se Google conferma la cancellazione;
-  gli slot si liberano comunque (R5, intervento 7).
+  le ore si liberano comunque (R5, intervento 7).
 - `services/google_oauth_service.py` — chiave di cache `(refresh_token, client_id)` e `raise` sul
   token vuoto: separano Gmail da Drive (R17, intervento 6).
-- `routers/booking.py:277-317` — l'evento Google Calendar si crea **dopo** il commit e le notifiche: dentro la
+- `routers/booking.py:256-296` — l'evento Google Calendar si crea **dopo** il commit e le notifiche: dentro la
   transazione teneva il lock su slot e credito fino a 60 s contro i 50 s di attesa di MySQL, e chi prenotava lo
   stesso slot riceveva un 500 (R4, voci 11-12, provato sul MySQL locale). L'id si salva solo se la prenotazione
   è ancora `confirmed`, altrimenti l'evento si elimina: una cancellazione arrivata durante la chiamata non lo trova.

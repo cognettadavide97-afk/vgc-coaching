@@ -4,7 +4,7 @@
 # mentre viene rielaborato. Tre trasformazioni sono coperte:
 #
 #   1. calendario Google -> intervalli occupati (leggi_eventi_calendario)
-#   2. cambio di stato di una prenotazione -> disponibilità dello slot
+#   2. cambio di stato di una prenotazione -> disponibilità dell'ora
 #      (PATCH /admin/prenotazioni/{id}/stato + libera_slot_prenotazione)
 #   3. cancellazione e anonimizzazione del cliente -> righe collegate
 #      (DELETE /admin/clienti/{id}, anonimizza_clienti_inattivi)
@@ -23,13 +23,13 @@ from googleapiclient.errors import HttpError
 from backend.models.booking import Booking
 from backend.models.client_note import ClientNote
 from backend.models.package import Package
-from backend.models.slots import Slot
+from backend.models.ora_prenotata import OraPrenotata
 from backend.models.users import User
 from backend.services import calendar_service
 from backend.services.booking_service import libera_slot_prenotazione
 from backend.services.calendar_service import CalendarioNonRaggiungibile, leggi_eventi_calendario
 from backend.services.retention_service import anonimizza_clienti_inattivi
-from conftest import admin_headers, crea_slot
+from conftest import admin_headers
 
 ORA = datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -137,18 +137,33 @@ def test_calendario_irraggiungibile_e_un_errore_non_un_agenda_vuota(monkeypatch)
         leggi_eventi_calendario(ORA, ORA + timedelta(days=1))
 
 
-# ─── 2. CAMBIO DI STATO -> DISPONIBILITÀ DELLO SLOT ──────────
+# ─── 2. CAMBIO DI STATO -> DISPONIBILITÀ DELL'ORA ────────────
+#
+# Un'ora è fuori vendita finché ha una riga in ore_prenotate
+# (models/ora_prenotata.py). Fino al pezzo 4.6b questi test guardavano
+# is_available dello slot: le guardie provate sono le stesse.
 
-def prenota(db, utente, slot, status="confirmed"):
+# Un'ora piena, come ogni prenotazione vera.
+INIZIO = (ORA + timedelta(days=7)).replace(minute=0, second=0, microsecond=0)
+
+def prenota(db, utente, inizio=INIZIO, status="confirmed"):
+    """Una prenotazione con la sua ora venduta, come la salva create_booking."""
     prenotazione = Booking(
-        user_id=utente.id, slot_id=slot.id, start_time=slot.start_time, duration_hours=1,
+        user_id=utente.id, start_time=inizio, duration_hours=1,
         price_cents=2000, service_type="vod_review", status=status
     )
-    slot.is_available = False
     db.add(prenotazione)
+    db.flush()
+    db.add(OraPrenotata(inizio=inizio, booking_id=prenotazione.id))
     db.commit()
     db.refresh(prenotazione)
     return prenotazione
+
+
+def ora_venduta(db, inizio=INIZIO):
+    """La riga di ore_prenotate dell'ora, o None se l'ora è in vendita."""
+    db.expire_all()
+    return db.query(OraPrenotata).filter(OraPrenotata.inizio == inizio).first()
 
 
 def crea_utente_db(db, email, nome="Cliente"):
@@ -159,50 +174,44 @@ def crea_utente_db(db, email, nome="Cliente"):
     return utente
 
 
-def test_cancellare_dal_pannello_libera_lo_slot(client, db):
+def test_cancellare_dal_pannello_libera_l_ora(client, db):
     """Il caso normale: cancellata la prenotazione, l'orario torna in vendita."""
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
 
     res = client.patch(f"/admin/prenotazioni/{prenotazione.id}/stato",
                        json={"nuovo_stato": "cancelled"}, headers=admin_headers())
 
     assert res.status_code == 200, res.text
-    db.refresh(slot)
     db.refresh(prenotazione)
     assert prenotazione.status == "cancelled"
-    assert slot.is_available is True
+    assert ora_venduta(db) is None
 
 
-def test_no_show_non_rimette_lo_slot_in_vendita(client, db):
-    """no_show riguarda una sessione già passata: lo slot resta occupato."""
+def test_no_show_non_rimette_l_ora_in_vendita(client, db):
+    """no_show riguarda una sessione già passata: l'ora resta venduta."""
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
 
     res = client.patch(f"/admin/prenotazioni/{prenotazione.id}/stato",
                        json={"nuovo_stato": "no_show"}, headers=admin_headers())
 
     assert res.status_code == 200, res.text
-    db.refresh(slot)
-    assert slot.is_available is False
+    assert ora_venduta(db) is not None
 
 
-def test_cancellare_due_volte_non_tocca_lo_slot_di_un_altro_cliente(client, db):
+def test_cancellare_due_volte_non_tocca_l_ora_di_un_altro_cliente(client, db):
     """Cancellare una prenotazione già cancellata viene rifiutata, non eseguita."""
     primo = crea_utente_db(db, "primo@example.com", nome="Primo")
     secondo = crea_utente_db(db, "secondo@example.com", nome="Secondo")
-    slot = crea_slot(db, ORA + timedelta(days=7))
 
-    prenotazione_primo = prenota(db, primo, slot)
+    prenotazione_primo = prenota(db, primo)
     client.patch(f"/admin/prenotazioni/{prenotazione_primo.id}/stato",
                  json={"nuovo_stato": "cancelled"}, headers=admin_headers())
 
-    # Lo slot è tornato libero e il secondo cliente lo prende.
-    db.refresh(slot)
-    assert slot.is_available is True
-    prenotazione_secondo = prenota(db, secondo, slot)
+    # L'ora è tornata libera e il secondo cliente la prende.
+    assert ora_venduta(db) is None
+    prenotazione_secondo = prenota(db, secondo)
 
     # L'admin cancella di nuovo la PRIMA prenotazione (pagina rimasta
     # aperta con dati vecchi, doppio click, chiamata diretta all'API).
@@ -210,48 +219,46 @@ def test_cancellare_due_volte_non_tocca_lo_slot_di_un_altro_cliente(client, db):
                        json={"nuovo_stato": "cancelled"}, headers=admin_headers())
 
     # aggiorna_stato rifiuta ogni cambio di stato che parta da "cancelled":
-    # quella prenotazione ha già rilasciato il proprio slot e non ha più
-    # alcun diritto su di esso. Senza questo rifiuto lo slot del secondo
-    # cliente tornerebbe prenotabile mentre la sua prenotazione è ancora
-    # confermata, aggirando la riserva atomica di create_booking (oggi sulle ore vendute) che è
-    # la difesa contro la doppia prenotazione.
+    # quella prenotazione ha già rilasciato la propria ora e non ha più
+    # alcun diritto su di essa. Senza questo rifiuto si rifarebbe la
+    # cancellazione su un'ora ormai del secondo cliente, mentre la sua
+    # prenotazione è ancora confermata. Oggi la DELETE delle ore filtra per
+    # booking_id e lascerebbe la riga del secondo, ma la guardia non dipende
+    # da quel dettaglio: è la riserva atomica di create_booking sulle ore
+    # vendute la difesa contro la doppia prenotazione, e va protetta.
     assert res.status_code == 409, res.text
 
-    db.refresh(slot)
     db.refresh(prenotazione_secondo)
 
-    assert slot.is_available is False
+    assert ora_venduta(db).booking_id == prenotazione_secondo.id
     assert prenotazione_secondo.status == "confirmed"
 
 
 def test_riportare_a_confermata_una_prenotazione_cancellata_viene_rifiutato(client, db):
     """La transizione cancelled -> confirmed è rifiutata con 409."""
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
 
     client.patch(f"/admin/prenotazioni/{prenotazione.id}/stato",
                  json={"nuovo_stato": "cancelled"}, headers=admin_headers())
     res = client.patch(f"/admin/prenotazioni/{prenotazione.id}/stato",
                        json={"nuovo_stato": "confirmed"}, headers=admin_headers())
 
-    # Ammetterla darebbe una prenotazione confermata su uno slot che nessuno
+    # Ammetterla darebbe una prenotazione confermata su un'ora che nessuno
     # ha ri-occupato: il sito continuerebbe a vendere quell'orario. Per
     # rimettere in piedi una prenotazione cancellata si rifà la prenotazione
-    # dal flusso normale, che lo slot lo riserva davvero.
+    # dal flusso normale, che l'ora la riserva davvero.
     assert res.status_code == 409, res.text
     db.refresh(prenotazione)
-    db.refresh(slot)
 
     assert prenotazione.status == "cancelled"
-    assert slot.is_available is True
+    assert ora_venduta(db) is None
 
 
 def test_lidentificativo_dellevento_sopravvive_se_google_non_risponde(db, monkeypatch):
     """Con la cancellazione fallita l'id resta: è l'unica traccia dell'evento."""
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
     prenotazione.calendar_event_id = "evento_google_123"
     db.commit()
 
@@ -267,12 +274,11 @@ def test_lidentificativo_dellevento_sopravvive_se_google_non_risponde(db, monkey
     db.refresh(prenotazione)
 
     # L'evento è rimasto sull'agenda del coach: azzerare l'id lo renderebbe
-    # rimovibile solo cercandolo a mano su Google Calendar. Lo slot invece
-    # torna libero comunque, perché un guasto esterno non deve togliere
+    # rimovibile solo cercandolo a mano su Google Calendar. L'ora invece
+    # torna libera comunque, perché un guasto esterno non deve togliere
     # dalla vendita un'ora che il cliente ha appena liberato.
     assert prenotazione.calendar_event_id == "evento_google_123"
-    db.refresh(slot)
-    assert slot.is_available is True
+    assert ora_venduta(db) is None
 
 
 def test_lidentificativo_dellevento_viene_azzerato_quando_google_conferma(db, monkeypatch):
@@ -284,8 +290,7 @@ def test_lidentificativo_dellevento_viene_azzerato_quando_google_conferma(db, mo
     questa coppia di test è l'unica a entrare in quel ramo.
     """
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
     prenotazione.calendar_event_id = "evento_google_123"
     db.commit()
 
@@ -314,8 +319,7 @@ def test_lidentificativo_dellevento_viene_azzerato_quando_google_conferma(db, mo
 
     assert eliminati == ["evento_google_123"]
     assert prenotazione.calendar_event_id is None
-    db.refresh(slot)
-    assert slot.is_available is True
+    assert ora_venduta(db) is None
 
 
 def _finge_errore_google(monkeypatch, stato: int):
@@ -353,8 +357,7 @@ def test_levento_gia_assente_dal_calendario_non_conta_come_fallimento(db, monkey
     niente, perché nessun percorso ripassa a riprovare la cancellazione.
     """
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
     prenotazione.calendar_event_id = "evento_google_123"
     db.commit()
 
@@ -370,8 +373,7 @@ def test_levento_gia_assente_dal_calendario_non_conta_come_fallimento(db, monkey
 def test_un_errore_di_google_diverso_da_404_conserva_lidentificativo(db, monkeypatch):
     """Un 500 è un guasto vero: l'evento è ancora là e l'id serve."""
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
     prenotazione.calendar_event_id = "evento_google_123"
     db.commit()
 
@@ -382,8 +384,7 @@ def test_un_errore_di_google_diverso_da_404_conserva_lidentificativo(db, monkeyp
     db.refresh(prenotazione)
 
     assert prenotazione.calendar_event_id == "evento_google_123"
-    db.refresh(slot)
-    assert slot.is_available is True
+    assert ora_venduta(db) is None
 
 
 # ─── 3. CANCELLAZIONE E ANONIMIZZAZIONE DEL CLIENTE ──────────
@@ -401,14 +402,13 @@ def test_cancellare_un_cliente_con_pacchetto_elimina_le_prenotazioni_prima_dei_p
     from conftest import TEST_ENGINE
 
     utente = crea_utente_db(db, "cliente@example.com")
-    slot = crea_slot(db, ORA + timedelta(days=7))
     pacchetto = Package(user_id=utente.id, tipo="starter", sessioni_totali=4,
                         sessioni_usate=1, durata_sessione_ore=1, prezzo_cents=7000)
     db.add(pacchetto)
     db.commit()
     db.refresh(pacchetto)
 
-    prenotazione = prenota(db, utente, slot)
+    prenotazione = prenota(db, utente)
     prenotazione.package_id = pacchetto.id
     db.commit()
 
@@ -462,13 +462,8 @@ def test_anonimizzare_un_cliente_ripulisce_note_e_prenotazioni(db):
     db.commit()
     db.refresh(utente)
 
-    slot = Slot(start_time=vecchio, duration_hours=1, is_available=False)
-    db.add(slot)
-    db.commit()
-    db.refresh(slot)
-
     db.add(Booking(
-        user_id=utente.id, slot_id=slot.id, start_time=slot.start_time, duration_hours=1, price_cents=2000,
+        user_id=utente.id, start_time=vecchio, duration_hours=1, price_cents=2000,
         service_type="vod_review", status="confirmed", created_at=vecchio,
         note_cliente="Sono Mario Rossi, il mio Discord è mario#1234",
         note_admin="Mario gioca sempre Incineroar, insistere sul posizionamento",
@@ -516,13 +511,8 @@ def test_lanonimizzazione_non_tocca_le_note_di_un_cliente_attivo(db):
     db.refresh(inattivo)
     db.refresh(attivo)
 
-    slot_attivo = Slot(start_time=recente, duration_hours=1, is_available=False)
-    db.add(slot_attivo)
-    db.commit()
-    db.refresh(slot_attivo)
-
     db.add(Booking(
-        user_id=attivo.id, slot_id=slot_attivo.id, start_time=slot_attivo.start_time, duration_hours=1, price_cents=2000,
+        user_id=attivo.id, start_time=recente, duration_hours=1, price_cents=2000,
         service_type="vod_review", status="confirmed", created_at=recente,
         note_cliente="Sono Luigi Verdi, gioco da due anni",
     ))

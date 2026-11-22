@@ -22,7 +22,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 import backend.scheduler as scheduler_module
 from backend.models.users import User
 from backend.models.booking import Booking
-from conftest import crea_slot, TestingSessionLocal
+from conftest import TestingSessionLocal
 
 
 def finge_sessione_scheduler(monkeypatch):
@@ -42,9 +42,9 @@ def crea_utente_db(db, email="cliente@example.com", nome="Cliente Test"):
     return utente
 
 
-def crea_prenotazione_db(db, utente, slot, **campi):
+def crea_prenotazione_db(db, utente, inizio, **campi):
     prenotazione = Booking(
-        user_id=utente.id, slot_id=slot.id, start_time=slot.start_time,
+        user_id=utente.id, start_time=inizio,
         duration_hours=campi.get("duration_hours", 1),
         price_cents=campi.get("price_cents", 2000),
         service_type=campi.get("service_type", "vod_review"),
@@ -70,10 +70,10 @@ def test_promemoria_inviato_per_prenotazione_nella_finestra(db, monkeypatch):
     monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: inviati_discord.append(kw))
 
     utente = crea_utente_db(db)
-    # REMINDER_HOURS_BEFORE di default è 24h — uno slot tra 2 ore è
+    # REMINDER_HOURS_BEFORE di default è 24h — una sessione tra 2 ore è
     # abbastanza vicino da meritare il promemoria.
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() + timedelta(hours=2))
-    prenotazione = crea_prenotazione_db(db, utente, slot)
+    inizio = scheduler_module.ora_utc_naive() + timedelta(hours=2)
+    prenotazione = crea_prenotazione_db(db, utente, inizio)
 
     risultato = scheduler_module.controlla_e_invia_promemoria()
 
@@ -92,8 +92,8 @@ def test_promemoria_non_inviato_fuori_finestra(db, monkeypatch):
 
     utente = crea_utente_db(db)
     # Ben oltre REMINDER_HOURS_BEFORE (24h di default): non ancora "vicino".
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() + timedelta(days=10))
-    prenotazione = crea_prenotazione_db(db, utente, slot)
+    inizio = scheduler_module.ora_utc_naive() + timedelta(days=10)
+    prenotazione = crea_prenotazione_db(db, utente, inizio)
 
     risultato = scheduler_module.controlla_e_invia_promemoria()
 
@@ -110,8 +110,8 @@ def test_promemoria_gia_inviato_non_si_ripete(db, monkeypatch):
     monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: None)
 
     utente = crea_utente_db(db)
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() + timedelta(hours=2))
-    crea_prenotazione_db(db, utente, slot, reminder_sent=True)
+    inizio = scheduler_module.ora_utc_naive() + timedelta(hours=2)
+    crea_prenotazione_db(db, utente, inizio, reminder_sent=True)
 
     risultato = scheduler_module.controlla_e_invia_promemoria()
 
@@ -127,8 +127,8 @@ def test_il_promemoria_discord_riceve_servizio_e_note(db, monkeypatch):
     monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: inviati_discord.append(kw))
 
     utente = crea_utente_db(db)
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() + timedelta(hours=2))
-    crea_prenotazione_db(db, utente, slot, note_cliente="Uso Trick Room con Indeedee-F")
+    inizio = scheduler_module.ora_utc_naive() + timedelta(hours=2)
+    crea_prenotazione_db(db, utente, inizio, note_cliente="Uso Trick Room con Indeedee-F")
 
     scheduler_module.controlla_e_invia_promemoria()
 
@@ -145,8 +145,8 @@ def test_promemoria_fallito_non_segnato_e_ritentato(db, monkeypatch):
     monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: inviati_discord.append(kw))
 
     utente = crea_utente_db(db)
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() + timedelta(hours=2))
-    prenotazione = crea_prenotazione_db(db, utente, slot)
+    inizio = scheduler_module.ora_utc_naive() + timedelta(hours=2)
+    prenotazione = crea_prenotazione_db(db, utente, inizio)
 
     scheduler_module.controlla_e_invia_promemoria()
     db.refresh(prenotazione)
@@ -167,10 +167,10 @@ def test_richiesta_recensione_inviata_per_sessione_conclusa(db, monkeypatch):
     monkeypatch.setattr(scheduler_module, "invia_richiesta_recensione", lambda **kw: inviate.append(kw) or True)
 
     utente = crea_utente_db(db)
-    # Slot iniziato 3 ore fa, durata 1h di default: la sessione è conclusa
+    # Sessione iniziata 3 ore fa, durata 1h di default: è conclusa
     # da 2 ore, oltre il pre-filtro largo della funzione.
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() - timedelta(hours=3), is_available=False)
-    prenotazione = crea_prenotazione_db(db, utente, slot, review_token="token-test-123")
+    inizio = scheduler_module.ora_utc_naive() - timedelta(hours=3)
+    prenotazione = crea_prenotazione_db(db, utente, inizio, review_token="token-test-123")
 
     risultato = scheduler_module.controlla_e_invia_richieste_recensione()
 
@@ -192,10 +192,10 @@ def test_richiesta_recensione_non_inviata_se_sessione_non_ancora_conclusa(db, mo
     # controllo Python esatto sotto è una rete di sicurezza per quando
     # quell'assunzione non vale (qui: duration_hours=3, scritta direttamente
     # sul DB di test, non ottenibile dal flusso di prenotazione normale).
-    # Con lo slot iniziato 2h10' fa il pre-filtro SQL la include comunque,
+    # Con la sessione iniziata 2h10' fa il pre-filtro SQL la include comunque,
     # ma con 3 ore di durata la sessione finisce solo tra 50 minuti.
-    slot = crea_slot(db, scheduler_module.ora_utc_naive() - timedelta(hours=2, minutes=10), is_available=False)
-    prenotazione = crea_prenotazione_db(db, utente, slot, duration_hours=3, review_token="token-test-456")
+    inizio = scheduler_module.ora_utc_naive() - timedelta(hours=2, minutes=10)
+    prenotazione = crea_prenotazione_db(db, utente, inizio, duration_hours=3, review_token="token-test-456")
 
     risultato = scheduler_module.controlla_e_invia_richieste_recensione()
 
