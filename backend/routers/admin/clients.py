@@ -102,7 +102,7 @@ def elimina_cliente(
     """Cancella definitivamente un cliente e tutti i dati collegati.
 
     Rimuove recensioni, prenotazioni, note e pacchetti. Le prenotazioni
-    ancora confermate vengono prima liberate, così slot ed eventi sul
+    ancora confermate vengono prima liberate, così ore vendute ed eventi sul
     calendario non restano occupati.
 
     Implementa il diritto alla cancellazione dichiarato nell'informativa
