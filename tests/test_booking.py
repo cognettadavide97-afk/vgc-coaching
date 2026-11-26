@@ -71,7 +71,7 @@ def test_prenotazione_1_ora(client, db):
 
     assert res.status_code == 200, res.text
     prenotazione = res.json()
-    assert prenotazione["price_cents"] == 2000  # 20€/ora, vedi TABELLA_PREZZI in booking.py
+    assert prenotazione["price_cents"] == 2000  # 20€/ora, vedi TABELLA_PREZZI in listino_service.py
     assert prenotazione["status"] == "confirmed"
     assert db.query(Booking).one().start_time == INIZIO
 

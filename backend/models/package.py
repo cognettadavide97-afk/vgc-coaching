@@ -17,7 +17,7 @@ class Package(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 
-    # Chiave del catalogo fisso definito in services/package_service.py
+    # Chiave del catalogo fisso definito in services/listino_service.py
     # ("intro", "team", "tour"), non testo libero: contenuti e prezzi sono
     # decisi a monte e non personalizzabili al momento dell'assegnazione.
     tipo = Column(String(20), nullable=False)

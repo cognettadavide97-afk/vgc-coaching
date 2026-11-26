@@ -3,8 +3,12 @@
 from pydantic import ConfigDict, BaseModel
 from datetime import datetime
 from typing import Literal
+from backend.services.listino_service import CATALOGO_PACCHETTI
 
-TipoPacchetto = Literal["intro", "team", "tour"]
+# I tipi accettati sono le chiavi del catalogo, lette una volta all'import:
+# un tipo fuori catalogo riceve un 422 invece di un KeyError, cioè un 500.
+# Lo usa anche la richiesta dal sito (schemas/pacchetto_richiesta.py).
+TipoPacchetto = Literal[tuple(CATALOGO_PACCHETTI)]
 
 
 class PackageCreate(BaseModel):

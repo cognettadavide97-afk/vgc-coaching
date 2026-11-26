@@ -26,6 +26,7 @@ from backend.services.calendar_service import CalendarioNonRaggiungibile, crea_e
 from backend.services.disponibilita_service import ora_prenotabile
 from backend.services.discord_service import invia_alert_sistema, invia_notifica_discord
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
+from backend.services.listino_service import TABELLA_PREZZI
 from backend.routers.users import get_studente, get_studente_opzionale
 from backend.rate_limit import limiter
 from typing import List, Optional
@@ -33,11 +34,6 @@ from typing import List, Optional
 MAX_PRENOTAZIONI_ATTIVE = 2
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
-
-# Listino deciso dal server: il client non invia mai un prezzo. 20 EUR/ora
-# lineare; le sessioni singole sono limitate a 1-2 ore, oltre esistono i
-# pacchetti.
-TABELLA_PREZZI = {1: 2000, 2: 4000}
 
 
 @router.post("/", response_model=BookingResponse)

@@ -19,7 +19,7 @@ from backend.schemas.users import UserCreate, UserResponse, UserIdResponse
 from backend.routers.admin import get_admin
 from backend.services.auth_service import verifica_token_studente
 from backend.services.timezone_service import formatta_data_ora_rome
-from backend.services.package_service import CATALOGO_PACCHETTI
+from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.rate_limit import limiter
 from typing import List, Optional
 

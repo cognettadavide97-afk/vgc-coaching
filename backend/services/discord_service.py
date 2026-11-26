@@ -13,21 +13,16 @@ import logging
 import requests
 from dotenv import load_dotenv
 
+# Etichette leggibili per i valori salvati nel database, dal listino. La
+# lettura usa .get(chiave, chiave), quindi un servizio non previsto viene
+# mostrato con il suo valore grezzo invece di sollevare un errore.
+from backend.services.listino_service import SERVICE_LABELS
+
 load_dotenv()
 
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 
 logger = logging.getLogger(__name__)
-
-# Etichette leggibili per i valori salvati nel database. La lettura usa
-# .get(chiave, chiave), quindi un servizio non previsto viene mostrato con
-# il suo valore grezzo invece di sollevare un errore.
-SERVICE_LABELS = {
-    "vod_review": "VOD Review",
-    "team_building": "Team Building",
-    "bo3_sparring": "Bo3 Sparring",
-    "tournament_prep": "Tournament Prep"
-}
 
 # Discord rifiuta l'intero messaggio, con un errore 400, se il valore di un
 # campo supera 1024 caratteri. Note e messaggi dei clienti sono testo libero

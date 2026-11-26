@@ -7,7 +7,7 @@ from backend.models.users import User
 from backend.models.package import Package
 from backend.schemas.package import PackageCreate, PackageResponse
 from backend.routers.admin import get_admin
-from backend.services.package_service import CATALOGO_PACCHETTI
+from backend.services.listino_service import CATALOGO_PACCHETTI
 from typing import List
 
 router = APIRouter()

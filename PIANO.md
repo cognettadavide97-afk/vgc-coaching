@@ -7,7 +7,7 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 - P3 — Prenotare senza login: login obbligatorio, conferma via email, tetto giornaliero o commenti resi onesti (14)
 - P4 — `/docs`, `/redoc` e `/openapi.json` restano pubblici? (21)
-- P5 — Listino (prezzi, ore valide, etichette) servito dal server, o duplicato con rimandi nei commenti (22, 33)
+- P5 ✅ (22/11) — Listino servito dal server: `services/listino_service.py` e `GET /listino/`; restano le copie di sito (22) e pannello (33)
 - P6a — `User.telefono`: campo nel form pubblico o migrazione che lo rimuove (36)
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
 

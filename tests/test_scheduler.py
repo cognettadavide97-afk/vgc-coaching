@@ -188,7 +188,7 @@ def test_richiesta_recensione_non_inviata_se_sessione_non_ancora_conclusa(db, mo
     utente = crea_utente_db(db)
     # Pre-filtro largo (backend/scheduler.py): "nessuna sessione dura più di
     # 2 ore" è vero solo per le prenotazioni create dal flusso normale
-    # (TABELLA_PREZZI in backend/routers/booking.py ammette solo 1h/2h) — il
+    # (TABELLA_PREZZI in backend/services/listino_service.py ammette solo 1h/2h) — il
     # controllo Python esatto sotto è una rete di sicurezza per quando
     # quell'assunzione non vale (qui: duration_hours=3, scritta direttamente
     # sul DB di test, non ottenibile dal flusso di prenotazione normale).

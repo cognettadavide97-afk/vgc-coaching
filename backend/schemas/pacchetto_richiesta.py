@@ -5,9 +5,8 @@ creato in seguito dall'amministratore.
 """
 
 from pydantic import BaseModel, EmailStr
-from typing import Optional, Literal
-
-TipoPacchetto = Literal["intro", "team", "tour"]
+from typing import Optional
+from backend.schemas.package import TipoPacchetto
 
 
 class PacchettoRichiestaCreate(BaseModel):

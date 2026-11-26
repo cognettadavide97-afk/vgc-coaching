@@ -4,10 +4,13 @@ from pydantic import ConfigDict, BaseModel, field_validator
 from datetime import datetime, timezone
 from typing import Optional, Literal
 from backend.schemas.users import EmailNormalizzata
+from backend.services.listino_service import SERVICE_LABELS
 
 # Literal al posto di str: un servizio non previsto viene respinto da
-# Pydantic con un 422, senza controlli manuali nel router.
-ServiceType = Literal["vod_review", "team_building", "bo3_sparring", "tournament_prep"]
+# Pydantic con un 422, senza controlli manuali nel router. I valori sono le
+# chiavi del listino, lette una volta all'import: un elenco scritto qui a
+# mano andrebbe tenuto allineato a quello.
+ServiceType = Literal[tuple(SERVICE_LABELS)]
 
 
 class BookingCreate(BaseModel):
@@ -23,7 +26,7 @@ class BookingCreate(BaseModel):
     # `user_id` appartenga davvero a chi sta prenotando (gli id sono
     # sequenziali e facili da indovinare). Ignorata quando lo studente è
     # autenticato: in quel caso l'identità viene dal token. Stessa forma
-    # minuscola della registrazione, così il confronto di booking.py:102
+    # minuscola della registrazione, così il confronto di booking.py:88
     # non dipende dalle maiuscole digitate (voce 9).
     email: Optional[EmailNormalizzata] = None
 
@@ -35,10 +38,13 @@ class BookingCreate(BaseModel):
     start_time: datetime
 
     # `Literal` e non `int`: le uniche durate a listino sono 1 e 2 ore
-    # (TABELLA_PREZZI in backend/routers/booking.py). Un valore fuori da
-    # queste due arrivava fino al calcolo del prezzo e sollevava KeyError,
-    # cioè un 500 al posto di un errore leggibile. Pydantic lo respinge
-    # ora con un 422, prima che il router venga eseguito.
+    # (TABELLA_PREZZI in backend/services/listino_service.py). Un valore
+    # fuori da queste due arrivava fino al calcolo del prezzo e sollevava
+    # KeyError, cioè un 500 al posto di un errore leggibile. Pydantic lo
+    # respinge ora con un 422, prima che il router venga eseguito. Scritte
+    # qui e non ricavate dal listino, a differenza dei servizi: sono anche le
+    # sole che il calcolo delle ore libere conosce (disponibilita_service.py),
+    # e aggiungere una durata non è un cambio di prezzo.
     duration_hours: Literal[1, 2] = 1
     service_type: ServiceType
     note_cliente: Optional[str] = None

@@ -12,7 +12,7 @@ from backend.database import get_db
 from backend.schemas.pacchetto_richiesta import PacchettoRichiestaCreate
 from backend.schemas.users import UserCreate
 from backend.routers.users import get_or_create_user
-from backend.services.package_service import CATALOGO_PACCHETTI
+from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.email_service import (
     invia_conferma_richiesta_pacchetto,
     invia_notifica_richiesta_pacchetto_admin
