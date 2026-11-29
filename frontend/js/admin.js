@@ -130,13 +130,16 @@ async function login() {
 
         const data = await response.json();
         token = data.access_token;
+        errore.textContent = ''; // toglie un eventuale "Sessione scaduta"
 
         // nasconde il login e mostra il pannello
         document.getElementById('login-screen').style.display = 'none';
         document.getElementById('admin-panel').style.display = 'flex';
 
-        // carica i dati della dashboard
-        caricaDashboard();
+        // Si ricarica la sezione rimasta aperta, non sempre la dashboard:
+        // dopo una sessione scaduta (vedi chiamaApi) mostrerebbe ancora
+        // l'errore o i dati di prima.
+        caricaSezione(document.querySelector('.admin-section.active').id.replace('section-', ''));
 
     } catch (error) {
         errore.textContent = 'Errore di connessione.';
@@ -150,13 +153,62 @@ function logout() {
     document.getElementById('admin-panel').style.display = 'none';
 }
 
-// ─── UTILITÀ ─────────────────────────────────────────────────
-// Header di autenticazione condivisi da tutte le chiamate del file.
-function authHeaders() {
-    return {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json'
-    };
+// ─── CHIAMATE AL SERVER ──────────────────────────────────────
+// Ogni chiamata che porta il token passa da qui (pezzo 6.1, voce 24). Prima
+// 14 chiamate su 23 non guardavano l'esito: con il token scaduto le liste
+// restavano vuote o vecchie come se non ci fosse nulla, e una modifica
+// rifiutata dal server sembrava riuscita. chiamaApi restituisce la risposta
+// solo se è andata a buon fine; altrimenti lancia un errore con un messaggio
+// leggibile e lo stato HTTP (errore.status), che chi chiama mostra: al posto
+// della lista per una lettura (mostraErrore), con un avviso per una
+// modifica. Restano fuori il login e il listino, che il token non lo usano.
+// tests/test_pannello.py controlla che nessuna chiamata la scavalchi.
+async function chiamaApi(url, opzioni = {}) {
+    let res;
+    try {
+        res = await fetch(url, {
+            ...opzioni,
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        });
+    } catch (error) {
+        // fetch fallisce solo se il server non risponde affatto: un errore
+        // HTTP (404, 500...) arriva comunque come risposta, con res.ok falso.
+        throw Object.assign(new Error('Errore di connessione: il server non risponde.'), { status: 0 });
+    }
+    if (res.ok) return res;
+
+    // 401: token scaduto (dura 8 ore) o assente. Si torna al login con il
+    // motivo scritto lì: anche se più chiamate falliscono insieme il coach
+    // vede un messaggio solo, perché logout() rifatto non cambia nulla.
+    if (res.status === 401) {
+        const messaggio = 'Sessione scaduta: rifai il login.';
+        logout();
+        document.getElementById('login-error').textContent = messaggio;
+        throw Object.assign(new Error(messaggio), { status: 401 });
+    }
+
+    // detail di FastAPI: una frase per un errore del server (HTTPException,
+    // nel pannello già in italiano), una lista di problemi per dati rifiutati
+    // dalla validazione (422), ognuno con il campo in fondo a `loc` (senza,
+    // "Field required" ripetuto non direbbe quale manca). Un corpo che non è
+    // JSON (per esempio la pagina d'errore del proxy di Railway) lascia solo
+    // lo stato.
+    const { detail } = await res.json().catch(() => ({}));
+    const messaggio = typeof detail === 'string' ? detail
+        : Array.isArray(detail) ? detail.map(p => `${p.loc[p.loc.length - 1]}: ${p.msg}`).join('; ')
+        : `Errore del server (${res.status}).`;
+    throw Object.assign(new Error(messaggio), { status: res.status });
+}
+
+// Una lettura fallita mostra l'errore al posto dei dati: una lista vuota, o
+// rimasta dalla visita precedente, direbbe una cosa falsa ("nessuna
+// prenotazione"). Il messaggio può venire dal server: passa da escapeHtml.
+function mostraErrore(container, errore) {
+    console.error(errore);
+    container.innerHTML = `<p class="error-msg">${escapeHtml(errore.message)}</p>`;
 }
 
 // naviga tra le sezioni del pannello
@@ -167,6 +219,12 @@ function showSection(nome) {
     document.getElementById(`section-${nome}`).classList.add('active');
     event.currentTarget.classList.add('active');
 
+    caricaSezione(nome);
+}
+
+// Separata da showSection perché serve anche a login(), che non ha un
+// bottone cliccato (event.currentTarget) da evidenziare.
+function caricaSezione(nome) {
     // Ogni cambio sezione ricarica i dati: evita di mostrare valori
     // rimasti in pagina da una visita precedente.
     if (nome === 'dashboard') caricaDashboard();
@@ -261,9 +319,10 @@ async function caricaDashboard() {
     // sequenza raddoppierebbe il tempo di apertura del pannello.
     // caricaAnalytics gestisce già i propri errori.
     const analyticsPromise = caricaAnalytics();
+    const container = document.getElementById('prossimi-slot');
 
     try {
-        const res = await fetch('/admin/dashboard', { headers: authHeaders() });
+        const res = await chiamaApi('/admin/dashboard');
         const data = await res.json();
 
         document.getElementById('stat-totale').textContent = data.totale_prenotazioni;
@@ -278,7 +337,6 @@ async function caricaDashboard() {
         // null e lista vuota sono due risposte diverse: null vuol dire che
         // Google non ha risposto e il server non sa quali ore siano libere,
         // [] che lo sa e non ce n'è nessuna (routers/admin/dashboard.py).
-        const container = document.getElementById('prossimi-slot');
         if (data.prossimi_slot_liberi === null) {
             container.innerHTML = '<p style="color:#aaa">Google Calendar non raggiungibile: impossibile calcolare le ore in vendita.</p>';
         } else if (data.prossimi_slot_liberi.length === 0) {
@@ -293,8 +351,12 @@ async function caricaDashboard() {
                 `).join('')
             }</div>`;
         }
-    } catch (error) {
-        console.error('Errore dashboard:', error);
+    } catch (errore) {
+        // I numeri di una visita precedente resterebbero a schermo come
+        // se fossero di adesso: si torna al trattino.
+        ['stat-totale', 'stat-oggi', 'stat-incassato', 'stat-voto-medio']
+            .forEach(id => { document.getElementById(id).textContent = '—'; });
+        mostraErrore(container, errore);
     }
 
     await analyticsPromise;
@@ -329,7 +391,7 @@ function renderBarChart(container, dati, chiaveEtichetta, chiaveValore, formatta
 
 async function caricaAnalytics() {
     try {
-        const res = await fetch('/admin/analytics', { headers: authHeaders() });
+        const res = await chiamaApi('/admin/analytics');
         const analytics = await res.json();
 
         document.getElementById('stat-no-show').textContent = `${analytics.tasso_no_show_percento}%`;
@@ -352,8 +414,14 @@ async function caricaAnalytics() {
             analytics.servizi_piu_richiesti.map(s => ({ ...s, servizio: nomeServizio(s.servizio) })),
             'servizio', 'conteggio'
         );
-    } catch (error) {
-        console.error('Errore analytics:', error);
+    } catch (errore) {
+        // Come per la dashboard: niente numeri o grafici vecchi. L'errore
+        // compare una volta, sul primo grafico; gli altri si svuotano.
+        ['stat-no-show', 'stat-clienti-nuovi', 'stat-clienti-ricorrenti']
+            .forEach(id => { document.getElementById(id).textContent = '—'; });
+        document.getElementById('chart-incasso-mese').innerHTML = '';
+        document.getElementById('chart-servizi').innerHTML = '';
+        mostraErrore(document.getElementById('chart-sessioni-mese'), errore);
     }
 }
 
@@ -363,14 +431,13 @@ async function caricaPrenotazioni(pagina = 1) {
     const stato = document.getElementById('filtro-stato').value;
     const params = new URLSearchParams({ pagina: pagina, per_pagina: 20 });
     if (stato) params.set('stato', stato);
+    const container = document.getElementById('lista-prenotazioni');
 
     try {
         // URLSearchParams gestisce da sé la codifica dei caratteri speciali.
-        const res = await fetch(`/admin/prenotazioni?${params}`, { headers: authHeaders() });
+        const res = await chiamaApi(`/admin/prenotazioni?${params}`);
         const dati = await res.json();
         const prenotazioni = dati.items;
-
-        const container = document.getElementById('lista-prenotazioni');
 
         if (prenotazioni.length === 0) {
             container.innerHTML = '<p style="color:#aaa; padding:1rem">Nessuna prenotazione trovata.</p>';
@@ -443,8 +510,8 @@ async function caricaPrenotazioni(pagina = 1) {
         prenotazioniPerId = {};
         prenotazioni.forEach(p => { prenotazioniPerId[p.id] = p; });
         agganciaDelegato(container, gestisciAzionePrenotazione);
-    } catch (error) {
-        console.error('Errore prenotazioni:', error);
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
@@ -453,15 +520,17 @@ async function aggiornaStato(id, stato) {
         // nuovo_stato viaggia nel body JSON, non più come query param (vedi
         // BookingStatoUpdate in backend/schemas/booking.py) — uno stato
         // finiva altrimenti nei log di accesso del server/proxy.
-        await fetch(`/admin/prenotazioni/${id}/stato`, {
+        await chiamaApi(`/admin/prenotazioni/${id}/stato`, {
             method: 'PATCH',
-            headers: authHeaders(),
             body: JSON.stringify({ nuovo_stato: stato })
         });
-        caricaPrenotazioni(paginaCorrente.prenotazioni);
-    } catch (error) {
-        console.error('Errore aggiornamento stato:', error);
+    } catch (errore) {
+        alert(errore.message);
     }
+    // Riuscita o no, si ricarica: un rifiuto (409) di solito vuol dire che
+    // la lista a schermo era vecchia (routers/admin/bookings.py), e quella
+    // ricaricata mostra lo stato vero.
+    caricaPrenotazioni(paginaCorrente.prenotazioni);
 }
 
 async function modificaNota(id, notaAttuale) {
@@ -475,26 +544,24 @@ async function modificaNota(id, notaAttuale) {
         // BookingNoteUpdate in backend/schemas/booking.py) — un testo
         // potenzialmente sensibile su un cliente finiva altrimenti nei log
         // di accesso del server/proxy e nella cronologia del browser.
-        await fetch(`/admin/prenotazioni/${id}/note`, {
+        await chiamaApi(`/admin/prenotazioni/${id}/note`, {
             method: 'PATCH',
-            headers: authHeaders(),
             body: JSON.stringify({ note: nuovaNota })
         });
-        caricaPrenotazioni(paginaCorrente.prenotazioni);
-    } catch (error) {
-        console.error('Errore nota:', error);
+    } catch (errore) {
+        alert(errore.message);
     }
+    caricaPrenotazioni(paginaCorrente.prenotazioni); // come in aggiornaStato
 }
 
 // ─── CLIENTI ─────────────────────────────────────────────────
 async function caricaClienti(pagina = 1) {
     paginaCorrente.clienti = pagina;
+    const container = document.getElementById('lista-clienti');
     try {
-        const res = await fetch(`/admin/clienti?pagina=${pagina}&per_pagina=20`, { headers: authHeaders() });
+        const res = await chiamaApi(`/admin/clienti?pagina=${pagina}&per_pagina=20`);
         const dati = await res.json();
         const clienti = dati.items;
-
-        const container = document.getElementById('lista-clienti');
 
         if (clienti.length === 0) {
             container.innerHTML = '<p style="color:#aaa; padding:1rem">Nessun cliente registrato.</p>';
@@ -552,8 +619,8 @@ async function caricaClienti(pagina = 1) {
         clientiPerId = {};
         clienti.forEach(c => { clientiPerId[c.id] = c; });
         agganciaDelegato(container, gestisciAzioneCliente);
-    } catch (error) {
-        console.error('Errore clienti:', error);
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
@@ -564,21 +631,10 @@ async function eliminaCliente(userId, nomeCliente) {
     if (!confirm(`Eliminare definitivamente ${nomeCliente} e TUTTI i suoi dati (prenotazioni, note, recensioni, pacchetti)? L'azione non è reversibile.`)) return;
 
     try {
-        const res = await fetch(`/admin/clienti/${userId}`, {
-            method: 'DELETE',
-            headers: authHeaders()
-        });
-
-        if (!res.ok) {
-            const errore = await res.json();
-            alert(errore.detail || 'Errore durante l\'eliminazione del cliente.');
-            return;
-        }
-
+        await chiamaApi(`/admin/clienti/${userId}`, { method: 'DELETE' });
         caricaClienti(paginaCorrente.clienti);
-    } catch (error) {
-        console.error('Errore eliminazione cliente:', error);
-        alert('Errore di connessione durante l\'eliminazione.');
+    } catch (errore) {
+        alert(errore.message);
     }
 }
 
@@ -612,7 +668,7 @@ async function apriNoteCliente(userId, nomeCliente) {
 async function caricaNoteCliente(userId) {
     const container = document.getElementById('note-modal-lista');
     try {
-        const res = await fetch(`/admin/clienti/${userId}/note`, { headers: authHeaders() });
+        const res = await chiamaApi(`/admin/clienti/${userId}/note`);
         const note = await res.json();
 
         if (note.length === 0) {
@@ -628,8 +684,8 @@ async function caricaNoteCliente(userId) {
         `).join('');
         // Formattazione puramente testuale invece di ricostruire una data:
         // evita di reintrodurre l'ambiguità sul fuso orario.
-    } catch (error) {
-        container.innerHTML = '<p style="color:#e74c3c">Errore nel caricamento delle note.</p>';
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
@@ -639,21 +695,18 @@ async function aggiungiNotaCliente(userId) {
     if (!testo) return;
 
     try {
-        const res = await fetch(`/admin/clienti/${userId}/note`, {
+        await chiamaApi(`/admin/clienti/${userId}/note`, {
             method: 'POST',
-            headers: authHeaders(),
             body: JSON.stringify({ nota: testo })
         });
-        if (!res.ok) {
-            alert('Errore durante il salvataggio della nota.');
-            return;
-        }
-        campo.value = '';
-        await caricaNoteCliente(userId);
-        caricaClienti(paginaCorrente.clienti); // aggiorna il conteggio note nella tabella
-    } catch (error) {
-        alert('Errore di connessione durante il salvataggio.');
+    } catch (errore) {
+        // Il testo resta nel campo: il coach non deve riscriverlo.
+        alert(errore.message);
+        return;
     }
+    campo.value = '';
+    await caricaNoteCliente(userId);
+    caricaClienti(paginaCorrente.clienti); // aggiorna il conteggio note nella tabella
 }
 
 function chiudiNoteCliente() {
@@ -715,20 +768,16 @@ async function assegnaPacchetto(userId, tipo, nomeCliente) {
     if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi assegnare "${nomePacchetto(tipo)}" a ${nomeCliente}?`)) return;
 
     try {
-        const res = await fetch('/admin/pacchetti', {
+        await chiamaApi('/admin/pacchetti', {
             method: 'POST',
-            headers: authHeaders(),
             body: JSON.stringify({ user_id: userId, tipo })
         });
-        if (!res.ok) {
-            alert('Errore durante l\'assegnazione del pacchetto.');
-            return;
-        }
-        chiudiAssegnaPacchetto();
-        alert('Pacchetto assegnato.');
-    } catch (error) {
-        alert('Errore di connessione durante l\'assegnazione.');
+    } catch (errore) {
+        alert(errore.message);
+        return;
     }
+    chiudiAssegnaPacchetto();
+    alert('Pacchetto assegnato.');
 }
 
 function chiudiAssegnaPacchetto() {
@@ -739,7 +788,7 @@ function chiudiAssegnaPacchetto() {
 async function caricaPacchetti() {
     const container = document.getElementById('lista-pacchetti');
     try {
-        const res = await fetch('/admin/pacchetti', { headers: authHeaders() });
+        const res = await chiamaApi('/admin/pacchetti');
         const pacchetti = await res.json();
 
         if (pacchetti.length === 0) {
@@ -771,8 +820,8 @@ async function caricaPacchetti() {
                 </tbody>
             </table>
         `;
-    } catch (error) {
-        console.error('Errore pacchetti:', error);
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
@@ -782,7 +831,7 @@ async function caricaRecensioni() {
     const filtro = document.getElementById('filtro-recensioni').value;
     try {
         const url = filtro ? `/admin/recensioni?approvata=${filtro}` : '/admin/recensioni';
-        const res = await fetch(url, { headers: authHeaders() });
+        const res = await chiamaApi(url);
         const recensioni = await res.json();
 
         if (recensioni.length === 0) {
@@ -824,22 +873,21 @@ async function caricaRecensioni() {
                 </tbody>
             </table>
         `;
-    } catch (error) {
-        console.error('Errore recensioni:', error);
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
 async function impostaApprovazioneRecensione(id, approvata) {
     try {
-        await fetch(`/admin/recensioni/${id}`, {
+        await chiamaApi(`/admin/recensioni/${id}`, {
             method: 'PATCH',
-            headers: authHeaders(),
             body: JSON.stringify({ approvata })
         });
-        caricaRecensioni();
-    } catch (error) {
-        console.error('Errore approvazione recensione:', error);
+    } catch (errore) {
+        alert(errore.message);
     }
+    caricaRecensioni(); // riuscita o no, come in aggiornaStato
 }
 
 // ─── ANTEPRIMA SETTIMANALE ────────────────────────────────────
@@ -886,23 +934,7 @@ function etichettaOra(o) {
 async function caricaAnteprima(settimana) {
     const container = document.getElementById('anteprima');
     try {
-        const res = await fetch(`/admin/disponibilita/anteprima?settimana=${settimana}`, { headers: authHeaders() });
-
-        // Il numero della settimana cambia solo se la risposta arriva: un
-        // passo oltre il limite (422) lascia a schermo la settimana di prima.
-        if (res.status === 422) {
-            alert('L\'anteprima non guarda oltre questa settimana.');
-            return;
-        }
-        if (!res.ok) {
-            // 503: senza gli impegni Google l'anteprima mostrerebbe in
-            // vendita ore che il sito non offre, quindi non la si mostra.
-            container.innerHTML = res.status === 503
-                ? '<p style="color:#aaa; margin-top:1rem">Google Calendar non raggiungibile: l\'anteprima non è disponibile.</p>'
-                : '<p style="color:#aaa; margin-top:1rem">Errore nel caricamento dell\'anteprima.</p>';
-            return;
-        }
-
+        const res = await chiamaApi(`/admin/disponibilita/anteprima?settimana=${settimana}`);
         const dati = await res.json();
         settimanaAnteprima = dati.settimana;
         const giorni = dati.giorni;
@@ -940,9 +972,17 @@ async function caricaAnteprima(settimana) {
                 <tbody>${righe}</tbody>
             </table>
         `;
-    } catch (error) {
-        console.error('Errore anteprima:', error);
-        container.innerHTML = '<p style="color:#aaa; margin-top:1rem">Errore di connessione.</p>';
+    } catch (errore) {
+        // Il numero della settimana cambia solo se la risposta arriva: un
+        // passo oltre il limite (422) lascia a schermo la settimana di prima.
+        if (errore.status === 422) {
+            alert('L\'anteprima non guarda oltre questa settimana.');
+            return;
+        }
+        // 503 ("Google Calendar non raggiungibile"): senza gli impegni Google
+        // l'anteprima mostrerebbe in vendita ore che il sito non offre,
+        // quindi al suo posto compare l'errore.
+        mostraErrore(container, errore);
     }
 }
 
@@ -950,7 +990,7 @@ async function caricaAnteprima(settimana) {
 async function caricaRegole() {
     const container = document.getElementById('lista-regole');
     try {
-        const res = await fetch('/admin/disponibilita/regole', { headers: authHeaders() });
+        const res = await chiamaApi('/admin/disponibilita/regole');
         const regole = await res.json();
 
         if (regole.length === 0) {
@@ -985,8 +1025,8 @@ async function caricaRegole() {
             </table>
         `;
             // L'orario arriva con i secondi, che qui non servono.
-    } catch (error) {
-        console.error('Errore caricamento regole:', error);
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
@@ -1001,9 +1041,8 @@ async function creaRegolaDisponibilita() {
     }
 
     try {
-        const res = await fetch('/admin/disponibilita/regole', {
+        await chiamaApi('/admin/disponibilita/regole', {
             method: 'POST',
-            headers: authHeaders(),
             body: JSON.stringify({
                 giorno_settimana: parseInt(giorno),
                 ora_inizio: oraInizio,
@@ -1011,44 +1050,38 @@ async function creaRegolaDisponibilita() {
                 durata_slot_ore: 1
             })
         });
-
-        if (!res.ok) {
-            const errore = await res.json();
-            alert(errore.detail || 'Errore durante la creazione della regola.');
-            return;
-        }
-
-        // Nessun numero da mostrare: le ore della regola non si generano, si
-        // calcolano. L'effetto vero, ora per ora, lo dice l'anteprima.
-        alert('Regola creata: le sue ore libere sono subito in vendita (l\'anteprima mostra fin dove).');
-        caricaRegole();
-        caricaAnteprima(settimanaAnteprima);
-    } catch (error) {
-        console.error('Errore creazione regola:', error);
-        alert('Errore di connessione.');
+    } catch (errore) {
+        // Gli orari restano nel form, da correggere.
+        alert(errore.message);
+        return;
     }
+
+    // Nessun numero da mostrare: le ore della regola non si generano, si
+    // calcolano. L'effetto vero, ora per ora, lo dice l'anteprima.
+    alert('Regola creata: le sue ore libere sono subito in vendita (l\'anteprima mostra fin dove).');
+    caricaRegole();
+    caricaAnteprima(settimanaAnteprima);
 }
 
 async function eliminaRegola(id) {
     if (!confirm('Eliminare questa regola? Le sue ore escono subito dalla vendita; le prenotazioni già fatte restano.')) return;
 
     try {
-        await fetch(`/admin/disponibilita/regole/${id}`, {
-            method: 'DELETE',
-            headers: authHeaders()
-        });
-        caricaRegole();
-        caricaAnteprima(settimanaAnteprima);
-    } catch (error) {
-        console.error('Errore eliminazione regola:', error);
+        await chiamaApi(`/admin/disponibilita/regole/${id}`, { method: 'DELETE' });
+    } catch (errore) {
+        alert(errore.message);
     }
+    // Riuscita o no, come in aggiornaStato: un 404 vuol dire che la lista
+    // era vecchia.
+    caricaRegole();
+    caricaAnteprima(settimanaAnteprima);
 }
 
 // ─── BLOCCHI ECCEZIONALI ───────────────────────────────────────
 async function caricaBlocchi() {
     const container = document.getElementById('lista-blocchi');
     try {
-        const res = await fetch('/admin/disponibilita/blocchi', { headers: authHeaders() });
+        const res = await chiamaApi('/admin/disponibilita/blocchi');
         const blocchi = await res.json();
 
         if (blocchi.length === 0) {
@@ -1082,8 +1115,8 @@ async function caricaBlocchi() {
                 </tbody>
             </table>
         `;
-    } catch (error) {
-        console.error('Errore caricamento blocchi:', error);
+    } catch (errore) {
+        mostraErrore(container, errore);
     }
 }
 
@@ -1098,47 +1131,38 @@ async function creaBloccoEccezionale() {
     }
 
     try {
-        const res = await fetch('/admin/disponibilita/blocchi', {
+        await chiamaApi('/admin/disponibilita/blocchi', {
             method: 'POST',
-            headers: authHeaders(),
             body: JSON.stringify({
                 data_inizio: dataInizio,
                 data_fine: dataFine,
                 motivo: motivo || null
             })
         });
-
-        if (!res.ok) {
-            const errore = await res.json();
-            alert(errore.detail || 'Errore durante la creazione del blocco.');
-            return;
-        }
-
-        // Un blocco non cancella le prenotazioni già fatte in quei giorni:
-        // restano nell'anteprima come "Prenotata".
-        alert('Blocco creato: quei giorni escono subito dalla vendita. Le prenotazioni già fatte restano.');
-        document.getElementById('blocco-motivo').value = '';
-        caricaBlocchi();
-        caricaAnteprima(settimanaAnteprima);
-    } catch (error) {
-        console.error('Errore creazione blocco:', error);
-        alert('Errore di connessione.');
+    } catch (errore) {
+        // Date e motivo restano nel form, da correggere.
+        alert(errore.message);
+        return;
     }
+
+    // Un blocco non cancella le prenotazioni già fatte in quei giorni:
+    // restano nell'anteprima come "Prenotata".
+    alert('Blocco creato: quei giorni escono subito dalla vendita. Le prenotazioni già fatte restano.');
+    document.getElementById('blocco-motivo').value = '';
+    caricaBlocchi();
+    caricaAnteprima(settimanaAnteprima);
 }
 
 async function eliminaBlocco(id) {
     if (!confirm('Eliminare questo blocco? Quei giorni tornano subito in vendita, se una regola li prevede.')) return;
 
     try {
-        await fetch(`/admin/disponibilita/blocchi/${id}`, {
-            method: 'DELETE',
-            headers: authHeaders()
-        });
-        caricaBlocchi();
-        caricaAnteprima(settimanaAnteprima);
-    } catch (error) {
-        console.error('Errore eliminazione blocco:', error);
+        await chiamaApi(`/admin/disponibilita/blocchi/${id}`, { method: 'DELETE' });
+    } catch (errore) {
+        alert(errore.message);
     }
+    caricaBlocchi(); // riuscita o no, come in eliminaRegola
+    caricaAnteprima(settimanaAnteprima);
 }
 
 // ─── EXPORT CSV ──────────────────────────────────────────────
@@ -1146,11 +1170,7 @@ async function exportCSV() {
     // il token va nell'header Authorization, non nell'URL:
     // scarichiamo il file via fetch e lo salviamo lato client.
     try {
-        const res = await fetch('/admin/export/csv', { headers: authHeaders() });
-        if (!res.ok) {
-            alert('Errore durante l\'esportazione.');
-            return;
-        }
+        const res = await chiamaApi('/admin/export/csv');
         // Il CSV viene ricevuto come blob perché la richiesta deve portare
         // l'header di autenticazione: un link diretto non potrebbe farlo.
         const blob = await res.blob();
@@ -1164,9 +1184,8 @@ async function exportCSV() {
         a.remove(); // il link non serve più, lo rimuoviamo subito dalla pagina
         // Rilascia la memoria occupata dal blob.
         window.URL.revokeObjectURL(url);
-    } catch (error) {
-        console.error('Errore export CSV:', error);
-        alert('Errore di connessione durante l\'esportazione.');
+    } catch (errore) {
+        alert(errore.message);
     }
 }
 
