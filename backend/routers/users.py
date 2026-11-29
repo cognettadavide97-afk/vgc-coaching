@@ -51,7 +51,7 @@ def get_studente_opzionale(
 def get_studente(studente: Optional[User] = Depends(get_studente_opzionale)) -> User:
     """Come `get_studente_opzionale`, ma risponde 401 se manca il login."""
     if not studente:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="login_richiesto")
     return studente
 
 

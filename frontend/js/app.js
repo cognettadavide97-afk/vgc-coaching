@@ -127,6 +127,28 @@ function escapeHtmlPublic(str) {
     return div.innerHTML;
 }
 
+// ─── ERRORI DAL SERVER ────────────────────────────────────────
+// Il server non scrive frasi per il pubblico: nel detail manda un codice
+// ("orario_non_disponibile"), che qui diventa il messaggio della chiave
+// errore_<codice> di i18n.js, nella lingua scelta (decisione P10, pezzo
+// 6.2). Restituisce anche il codice, per chi deve reagire a un errore
+// preciso (vedi la conferma della prenotazione). Un codice senza
+// traduzione, o una risposta senza codice, dà il messaggio generico:
+// meglio generico che una parola tecnica a schermo.
+async function leggiErrore(res) {
+    // 429 viene dal limitatore delle richieste (slowapi), che non usa
+    // detail; un 422 senza codice è la validazione di FastAPI, che rifiuta
+    // un dato del modulo: quasi sempre un'email scritta male.
+    if (res.status === 429) return { codice: null, messaggio: t('too_many_requests_error') };
+    const { detail } = await res.json().catch(() => ({}));
+    if (typeof detail !== 'string') {
+        return { codice: null, messaggio: t(res.status === 422 ? 'invalid_data_error' : 'generic_error') };
+    }
+    // t() restituisce la chiave stessa se manca la traduzione.
+    const chiave = `errore_${detail}`;
+    return { codice: detail, messaggio: t(chiave) !== chiave ? t(chiave) : t('generic_error') };
+}
+
 async function initDiscordLogin() {
     // Il ritorno dal login Discord non passa più da un parametro nell'URL:
     // il cookie è già stato impostato dal server. Resta da gestire il solo
@@ -193,7 +215,8 @@ async function loadStudentProfile() {
         document.getElementById('discord-login-bar').innerHTML = `
             <div class="login-bar-content">
                 <span>👋 ${t('welcome_back')} <strong>${escapeHtmlPublic(profilo.nome)}</strong>!</span>
-                ${prenotazioni.length > 0 ? `
+                ${prenotazioni === null ? `<span>${t('bookings_load_failed')}</span>` : ''}
+                ${prenotazioni && prenotazioni.length > 0 ? `
                     <button class="link-btn" onclick="toggleBookingHistory()">
                         ${t('your_bookings')} (${prenotazioni.length})
                     </button>
@@ -203,7 +226,7 @@ async function loadStudentProfile() {
             <div id="storico-prenotazioni" style="display:none"></div>
         `;
 
-        if (prenotazioni.length > 0) {
+        if (prenotazioni && prenotazioni.length > 0) {
             renderBookingHistory(prenotazioni);
         }
     } catch (error) {
@@ -213,19 +236,26 @@ async function loadStudentProfile() {
     }
 }
 
+// null, non [], se le prenotazioni non arrivano: una lista vuota direbbe
+// "nessuna prenotazione" e farebbe sparire i pulsanti "Cancella" senza un
+// perché (voce 25). Chi la usa mostra bookings_load_failed al suo posto.
 async function loadBookingHistory() {
     try {
         const res = await fetch('/users/me/prenotazioni');
-        if (!res.ok) return [];
+        if (!res.ok) return null;
         return await res.json();
     } catch (error) {
-        return [];
+        return null;
     }
 }
 
 function renderBookingHistory(prenotazioni) {
     const container = document.getElementById('storico-prenotazioni');
     if (!container) return;
+    if (prenotazioni === null) {
+        container.innerHTML = `<p>${t('bookings_load_failed')}</p>`;
+        return;
+    }
 
     // Il pulsante compare solo per le prenotazioni ancora annullabili. Il
     // backend rifà comunque il controllo: qui decide solo cosa mostrare.
@@ -261,8 +291,7 @@ async function cancellaPrenotazione(bookingId) {
             method: 'PATCH'
         });
         if (!res.ok) {
-            const errore = await res.json().catch(() => ({}));
-            alert(errore.detail || t('generic_error'));
+            alert((await leggiErrore(res)).messaggio);
             return;
         }
         // Ricarica sia lo storico (mostra "cancelled" al posto del bottone)
@@ -455,13 +484,15 @@ async function controllaPacchettoAttivo() {
     const box = document.getElementById('pacchetto-attivo-box');
     const testo = document.getElementById('pacchetto-attivo-testo');
     const checkbox = document.getElementById('usa-pacchetto');
+    const avviso = document.getElementById('pacchetti-verifica-fallita');
     state.pacchettoAttivo = null;
     checkbox.checked = false;
     box.style.display = 'none';
+    avviso.style.display = 'none';
 
     try {
         const res = await fetch('/users/pacchetti-attivi');
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('Packages not checked');
         const pacchetti = await res.json();
         const compatibile = pacchetti.find(p => p.durata_sessione_ore === state.selectedHours);
         if (!compatibile) return;
@@ -474,7 +505,10 @@ async function controllaPacchettoAttivo() {
         });
         box.style.display = 'block';
     } catch (error) {
-        // Nessun pacchetto utilizzabile: il form resta valido a prezzo pieno.
+        // Non si sa se lo studente ha un pacchetto: lo si dice, invece di
+        // concludere "nessuno" e lasciarlo pagare a prezzo pieno senza
+        // saperlo (voce 25). La prenotazione resta possibile.
+        avviso.style.display = 'block';
     }
 }
 
@@ -528,6 +562,14 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     btn.textContent = t('sending');
         // Disabilita il pulsante per evitare un doppio invio.
 
+    // Qualsiasi errore riabilita il pulsante e mostra un messaggio, invece
+    // di lasciare l'utente bloccato sullo stato di invio.
+    const riprova = messaggio => {
+        alert(messaggio);
+        btn.disabled = false;
+        btn.textContent = t('confirm_booking');
+    };
+
     try {
         // 1 — crea l'utente
         const userResponse = await fetch('/users/', {
@@ -542,7 +584,7 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
             })
         });
 
-        if (!userResponse.ok) throw new Error('Error creating user');
+        if (!userResponse.ok) return riprova((await leggiErrore(userResponse)).messaggio);
         const user = await userResponse.json();
         state.userId = user.id;
 
@@ -572,17 +614,26 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
             })
         });
 
-        if (!bookingResponse.ok) throw new Error('Error creating booking');
+        if (!bookingResponse.ok) {
+            const { codice, messaggio } = await leggiErrore(bookingResponse);
+            riprova(messaggio);
+            // Orario preso da un altro cliente nel frattempo, o già iniziato:
+            // riprovarlo non serve (prima il sito diceva solo "Riprova").
+            // Si torna agli orari, ricaricati, per sceglierne un altro.
+            if (codice === 'orario_non_disponibile' || codice === 'orario_passato') {
+                state.selectedStart = null;
+                document.getElementById('btn-to-step2').disabled = true;
+                showStep('step-1');
+                loadSlots();
+            }
+            return;
+        }
 
         // successo
         showStep('step-success');
 
     } catch (error) {
-        // Qualsiasi errore riabilita il pulsante e mostra un messaggio,
-        // invece di lasciare l'utente bloccato sullo stato di invio.
-        alert(t('generic_error'));
-        btn.disabled = false;
-        btn.textContent = t('confirm_booking');
+        riprova(t('generic_error')); // il server non ha risposto
     }
 });
 
@@ -620,7 +671,12 @@ document.getElementById('btn-invia-consulenza').addEventListener('click', async 
             })
         });
 
-        if (!res.ok) throw new Error('Error sending request');
+        if (!res.ok) {
+            // Un'email scritta male (422) o troppe richieste (429) hanno il
+            // loro messaggio: "Riprova" non basterebbe a risolverle.
+            esito.textContent = (await leggiErrore(res)).messaggio;
+            return;
+        }
 
         esito.textContent = t('request_sent');
         document.getElementById('consulenza-form').querySelectorAll('input, textarea').forEach(el => el.value = '');
@@ -677,7 +733,12 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
             })
         });
 
-        if (!res.ok) throw new Error('Error sending request');
+        if (!res.ok) {
+            // Un'email scritta male (422) o troppe richieste (429) hanno il
+            // loro messaggio: "Riprova" non basterebbe a risolverle.
+            esito.textContent = (await leggiErrore(res)).messaggio;
+            return;
+        }
 
         esito.textContent = t('request_sent');
         document.getElementById('pacchetto-form').querySelectorAll('input, textarea').forEach(el => el.value = '');

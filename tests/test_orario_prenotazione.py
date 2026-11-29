@@ -65,7 +65,7 @@ def test_il_limite_di_prenotazioni_attive_guarda_l_orario_della_prenotazione(cli
     })
 
     assert res.status_code == 400, res.text
-    assert "active bookings" in res.json()["detail"]
+    assert res.json()["detail"] == "troppe_prenotazioni_attive"
 
 
 def test_la_cancellazione_del_cliente_guarda_l_orario_della_prenotazione(client, db):

@@ -98,7 +98,7 @@ def test_un_ora_che_nessuna_regola_prevede_viene_rifiutata(client, db):
     res = prenota(client, utente_db(db), start_time=iso(LUNEDI_15 + timedelta(hours=1)))
 
     assert res.status_code == 400
-    assert res.json()["detail"] == "Slot not available"
+    assert res.json()["detail"] == "orario_non_disponibile"
     assert db.query(Booking).count() == 0
 
 

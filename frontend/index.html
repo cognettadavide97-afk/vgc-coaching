@@ -306,8 +306,8 @@
 
             <!--
                 Riempito da app.js (funzione controllaPacchettoAttivo) solo se
-                l'email inserita allo step 2 ha un pacchetto attivo compatibile
-                con la durata scelta — vedi GET /users/pacchetti-attivi.
+                lo studente, loggato con Discord, ha un pacchetto attivo
+                compatibile con la durata scelta — vedi GET /users/pacchetti-attivi.
                 Nascosto (niente "active") finché non c'è nulla da mostrare.
             -->
             <div id="pacchetto-attivo-box" class="pacchetto-box" style="display:none">
@@ -316,6 +316,10 @@
                     <span id="pacchetto-attivo-testo"></span>
                 </label>
             </div>
+
+            <!-- Mostrato da controllaPacchettoAttivo se la verifica non riesce:
+                 "nessun pacchetto" sarebbe una conclusione falsa (voce 25). -->
+            <p id="pacchetti-verifica-fallita" class="subtitle" data-i18n="packages_check_failed" style="display:none">We couldn't check your packages: if you have one, reload the page before confirming.</p>
 
             <!-- Mostrato da app.js se GET /listino/ non risponde: senza prezzi
                  la conferma resta disattivata (vedi caricaListino). -->

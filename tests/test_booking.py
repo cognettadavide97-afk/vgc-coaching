@@ -87,7 +87,7 @@ def test_prenotazione_nel_passato_viene_rifiutata(client, db):
     res = prenota(client, utente, passato)
 
     assert res.status_code == 400
-    assert "past" in res.json()["detail"]
+    assert res.json()["detail"] == "orario_passato"
 
 
 def test_prenotazione_2_ore_occupa_due_ore_consecutive(client, db):
@@ -155,7 +155,7 @@ def test_ora_gia_presa_viene_rifiutata(client, db):
     res = prenota(client, utente, INIZIO)
 
     assert res.status_code == 400
-    assert res.json()["detail"] == "Slot not available"
+    assert res.json()["detail"] == "orario_non_disponibile"
 
 
 def test_prenotazione_guest_a_nome_di_un_altro_utente_viene_rifiutata(client, db):
@@ -215,7 +215,7 @@ def test_prenotazione_guest_senza_email_restituisce_422(client, db):
     assert res.status_code == 422, (
         f"atteso 422 per email mancante, ricevuto {res.status_code}: {res.text}"
     )
-    assert "email" in res.json()["detail"].lower()
+    assert res.json()["detail"] == "email_mancante"
     assert db.query(Booking).count() == 0
 
 
@@ -370,7 +370,7 @@ def test_credito_pacchetto_non_si_spende_due_volte(client, db):
 
     assert scattato, "l'intruso non è scattato: il test non prova nulla"
     assert res.status_code == 400, res.text
-    assert "no sessions left" in res.json()["detail"]
+    assert res.json()["detail"] == "pacchetto_esaurito"
     assert db.query(Booking).count() == 0
 
 
@@ -406,7 +406,7 @@ def test_redenzione_pacchetto_di_un_altro_utente_viene_rifiutata(client, db):
         }
     )
 
-    assert res.status_code == 404  # "Package not found": non è suo, anche se esiste davvero
+    assert res.status_code == 404  # "pacchetto_non_trovato": non è suo, anche se esiste davvero
 
     db.refresh(pacchetto_vittima)
     assert pacchetto_vittima.sessioni_usate == 0  # il credito della vittima resta intatto

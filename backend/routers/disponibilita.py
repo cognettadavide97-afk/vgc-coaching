@@ -30,7 +30,7 @@ def get_disponibilita(db: Session = Depends(get_db)):
     except CalendarioNonRaggiungibile:
         # Nel dubbio nessun orario (decisione del pezzo 4.1): un'agenda
         # Google letta come vuota metterebbe in vendita ore occupate.
-        raise HTTPException(status_code=503, detail="Availability temporarily unavailable")
+        raise HTTPException(status_code=503, detail="disponibilita_non_raggiungibile")
     return {
         str(durata): [inizio.replace(tzinfo=timezone.utc).isoformat() for inizio in inizi]
         for durata, inizi in libere.items()

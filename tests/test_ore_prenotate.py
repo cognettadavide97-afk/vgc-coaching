@@ -158,7 +158,7 @@ def test_la_stessa_ora_non_si_vende_due_volte(client, db):
 
     assert scattato, "l'intruso non è scattato: il test non prova nulla"
     assert res.status_code == 400, res.text
-    assert res.json()["detail"] == "Slot not available"
+    assert res.json()["detail"] == "orario_non_disponibile"
     # Il rifiuto annulla tutta la transazione, compresa la prenotazione
     # appena scritta (e, qui, anche l'intruso, che vi era entrato).
     db.expire_all()

@@ -10,6 +10,7 @@ Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 - P5 ✅ (22/11) — Listino servito dal server: `services/listino_service.py` e `GET /listino/`, letto da sito (5.2) e pannello (5.3), senza copie
 - P6a — `User.telefono`: campo nel form pubblico o migrazione che lo rimuove (36)
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
+- P10 ✅ (29/11) — Errori pubblici: il server manda un codice nel `detail`, il sito lo traduce (`errore_<codice>` in `i18n.js`); attuata nel 6.2 per prenotazione e cancellazione, la recensione nel 6.3 (26)
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
 - [ ] 40 — Misure su Railway per la 48: IP dietro il proxy, repliche (le altre misure nei commit delle voci 58 e 9)
@@ -19,8 +20,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   il ripristino va fatto con `--default-character-set=utf8mb4` o accenti ed emoji tornano corrotti senza errori. Ricontrollo il 15/11:
   il backup delle 04:00 UTC ha `SET NAMES utf8mb4;` alla riga 4; la voce si chiude il 13/12 se ce l'hanno tutti
 - [ ] 48 — Rate limit forse unico per tutti dietro il proxy: verificare con la 40, poi FORWARDED_ALLOW_IPS
-- [ ] 26 · R15 — Messaggi d'errore pubblici in una lingua sola; recensione.html senza i18n
-- [ ] 25 · R8 — Errori silenziosi nel frontend pubblico; ogni errore di prenotazione è lo stesso avviso generico (`app.js:575`)
+- [ ] 26 · R15 — Pagina recensione in una lingua sola: recensione.html senza i18n, i suoi tre errori ancora frasi inglesi (P10)
 - [ ] 20 · R14 — Due formati di data e due fusi orari nel pannello
 - [ ] 62 — Colonna "Sessioni" della lista clienti: conta tutte le prenotazioni, cancellate comprese (`clients.py:48-54`)
 - [ ] 49 — Input pubblici senza limiti: max_length, a-capo nel nome, token di recensione non ASCII

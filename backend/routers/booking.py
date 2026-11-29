@@ -4,6 +4,13 @@ La creazione è l'operazione più delicata dell'applicazione: coordina
 database, calendario, email e notifiche, e concentra i controlli di
 sicurezza sull'identità di chi prenota. Contiene inoltre gli endpoint di
 cancellazione self-service e di gestione delle recensioni.
+
+Gli errori che il sito pubblico può mostrare hanno per `detail` un codice
+("orario_non_disponibile"), non una frase (decisione P10, pezzo 6.2): il sito
+lo traduce con la chiave errore_<codice> di frontend/js/i18n.js, in inglese e
+in italiano. Un codice nuovo va aggiunto lì in entrambe le lingue, e
+tests/test_codici_errore.py lo controlla. Le frasi della recensione restano
+fino al 6.3, che le cambia insieme alla pagina che le mostra.
 """
 
 import secrets
@@ -57,7 +64,7 @@ def create_booking(
     # impossibile. La verifica sulle ore in vendita più sotto la escluderebbe
     # comunque, ma con un messaggio che non direbbe il motivo.
     if inizio <= ora_utc_naive():
-        raise HTTPException(status_code=400, detail="This slot is in the past")
+        raise HTTPException(status_code=400, detail="orario_passato")
 
     # Identità del prenotante. `booking.user_id` da solo non è una prova:
     # è un intero sequenziale che chiunque può scrivere in una richiesta
@@ -80,13 +87,13 @@ def create_booking(
         if not booking.email:
             raise HTTPException(
                 status_code=422,
-                detail="email is required when booking without logging in"
+                detail="email_mancante"
             )
         user = db.query(User).filter(User.id == booking.user_id).first()
         if not user:
-            raise HTTPException(status_code=404, detail="User not found")
+            raise HTTPException(status_code=404, detail="utente_non_trovato")
         if user.email != booking.email:
-            raise HTTPException(status_code=403, detail="user_id and email do not match")
+            raise HTTPException(status_code=403, detail="email_non_corrisponde")
 
     # Redenzione di un pacchetto. Esistenza, proprietà, capienza e durata
     # sono riverificate qui: il prezzo azzerato mostrato dall'interfaccia
@@ -101,16 +108,16 @@ def create_booking(
     package = None
     if booking.package_id is not None:
         if not studente:
-            raise HTTPException(status_code=401, detail="Log in with Discord to use a package")
+            raise HTTPException(status_code=401, detail="login_per_pacchetto")
         package = db.query(Package).filter(Package.id == booking.package_id).first()
         if not package or package.user_id != studente.id:
-            raise HTTPException(status_code=404, detail="Package not found")
+            raise HTTPException(status_code=404, detail="pacchetto_non_trovato")
         if package.sessioni_usate >= package.sessioni_totali:
-            raise HTTPException(status_code=400, detail="This package has no sessions left")
+            raise HTTPException(status_code=400, detail="pacchetto_esaurito")
         if package.durata_sessione_ore != booking.duration_hours:
             raise HTTPException(
                 status_code=400,
-                detail=f"This package covers {package.durata_sessione_ore}h sessions, not {booking.duration_hours}h"
+                detail="pacchetto_durata_diversa"
             )
 
     # Limite anti-abuso: senza pagamento anticipato nulla impedirebbe a una
@@ -124,7 +131,7 @@ def create_booking(
     if prenotazioni_attive >= MAX_PRENOTAZIONI_ATTIVE:
         raise HTTPException(
             status_code=400,
-            detail=f"You already have {MAX_PRENOTAZIONI_ATTIVE} active bookings. Cancel or complete a session before booking another one."
+            detail="troppe_prenotazioni_attive"
         )
 
     # L'ora dev'essere fra quelle in vendita: la stessa domanda dell'elenco
@@ -137,9 +144,9 @@ def create_booking(
         in_vendita = ora_prenotabile(db, inizio, booking.duration_hours)
     except CalendarioNonRaggiungibile:
         # Nel dubbio nessuna vendita, come nell'elenco pubblico (pezzo 4.1).
-        raise HTTPException(status_code=503, detail="Availability temporarily unavailable")
+        raise HTTPException(status_code=503, detail="disponibilita_non_raggiungibile")
     if not in_vendita:
-        raise HTTPException(status_code=400, detail="Slot not available")
+        raise HTTPException(status_code=400, detail="orario_non_disponibile")
 
     # Riserva atomica del credito del pacchetto. Il controllo "ha ancora
     # sessioni?" più sopra è separato dalla scrittura, e due richieste
@@ -158,7 +165,7 @@ def create_booking(
         )
         if esito_pacchetto.rowcount == 0:
             db.rollback()
-            raise HTTPException(status_code=400, detail="This package has no sessions left")
+            raise HTTPException(status_code=400, detail="pacchetto_esaurito")
     # ─────────────────────────────────────────────────────────────
 
     # Prezzo zero se la sessione scala un pacchetto: l'importo è già stato
@@ -213,7 +220,7 @@ def create_booking(
         # Il rollback annulla anche la riserva del credito e la prenotazione
         # stessa: o tutto, o niente.
         db.rollback()
-        raise HTTPException(status_code=400, detail="Slot not available")
+        raise HTTPException(status_code=400, detail="orario_non_disponibile")
 
     db.commit()
     db.refresh(db_booking)
@@ -308,13 +315,13 @@ def cancella_prenotazione_cliente(
     """
     prenotazione = db.query(Booking).filter(Booking.id == booking_id).first()
     if not prenotazione:
-        raise HTTPException(status_code=404, detail="Booking not found")
+        raise HTTPException(status_code=404, detail="prenotazione_non_trovata")
     if prenotazione.user_id != studente.id:
-        raise HTTPException(status_code=403, detail="This booking doesn't belong to you")
+        raise HTTPException(status_code=403, detail="prenotazione_altrui")
     if prenotazione.status != "confirmed":
-        raise HTTPException(status_code=400, detail="This booking is not active")
+        raise HTTPException(status_code=400, detail="prenotazione_non_attiva")
     if prenotazione.start_time <= ora_utc_naive():
-        raise HTTPException(status_code=400, detail="This session has already happened, it can no longer be cancelled")
+        raise HTTPException(status_code=400, detail="sessione_gia_passata")
 
     prenotazione.status = "cancelled"
     libera_slot_prenotazione(prenotazione, db)
