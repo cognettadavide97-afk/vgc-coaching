@@ -127,27 +127,8 @@ function escapeHtmlPublic(str) {
     return div.innerHTML;
 }
 
-// ─── ERRORI DAL SERVER ────────────────────────────────────────
-// Il server non scrive frasi per il pubblico: nel detail manda un codice
-// ("orario_non_disponibile"), che qui diventa il messaggio della chiave
-// errore_<codice> di i18n.js, nella lingua scelta (decisione P10, pezzo
-// 6.2). Restituisce anche il codice, per chi deve reagire a un errore
-// preciso (vedi la conferma della prenotazione). Un codice senza
-// traduzione, o una risposta senza codice, dà il messaggio generico:
-// meglio generico che una parola tecnica a schermo.
-async function leggiErrore(res) {
-    // 429 viene dal limitatore delle richieste (slowapi), che non usa
-    // detail; un 422 senza codice è la validazione di FastAPI, che rifiuta
-    // un dato del modulo: quasi sempre un'email scritta male.
-    if (res.status === 429) return { codice: null, messaggio: t('too_many_requests_error') };
-    const { detail } = await res.json().catch(() => ({}));
-    if (typeof detail !== 'string') {
-        return { codice: null, messaggio: t(res.status === 422 ? 'invalid_data_error' : 'generic_error') };
-    }
-    // t() restituisce la chiave stessa se manca la traduzione.
-    const chiave = `errore_${detail}`;
-    return { codice: detail, messaggio: t(chiave) !== chiave ? t(chiave) : t('generic_error') };
-}
+// leggiErrore(res), che traduce gli errori del server, sta in i18n.js:
+// la usa anche la pagina recensione (pezzo 6.3).
 
 async function initDiscordLogin() {
     // Il ritorno dal login Discord non passa più da un parametro nell'URL:

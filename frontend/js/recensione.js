@@ -1,6 +1,10 @@
 // Script della pagina di recensione, raggiunta dal link inviato per email
 // dopo la sessione. L'autorizzazione è il token nella query string: senza
 // quello, o senza booking_id, il form non viene nemmeno mostrato.
+//
+// t() e leggiErrore() vengono da i18n.js, caricato prima di questo file
+// (pezzo 6.3): ogni testo mostrato passa da lì. Un esito già a schermo
+// resta nella lingua in cui è comparso anche se poi la si cambia.
 
 const urlParams = new URLSearchParams(window.location.search);
 const bookingId = urlParams.get('booking_id');
@@ -26,17 +30,17 @@ function mostraEsito(messaggio, nascondiForm) {
 
 document.getElementById('btn-invia-recensione').addEventListener('click', async () => {
     if (!bookingId || !token) {
-        mostraEsito('Invalid link: missing required parameters.', true);
+        mostraEsito(t('errore_link_non_valido'), true);
         return;
     }
     if (!votoSelezionato) {
-        alert('Please select a rating from 1 to 5.');
+        alert(t('review_select_rating'));
         return;
     }
 
     const btn = document.getElementById('btn-invia-recensione');
     btn.disabled = true;
-    btn.textContent = 'Sending...';
+    btn.textContent = t('sending');
 
     try {
         const res = await fetch(`/bookings/${bookingId}/recensione`, {
@@ -50,18 +54,30 @@ document.getElementById('btn-invia-recensione').addEventListener('click', async 
         });
 
         if (!res.ok) {
-            const errore = await res.json().catch(() => ({}));
-            throw new Error(errore.detail || 'Error submitting review');
+            // Codice del server (link_non_valido, recensione_gia_lasciata),
+            // 422 o 429, tradotto nella lingua scelta (decisione P10).
+            const { codice, messaggio } = await leggiErrore(res);
+            // Con un link sbagliato o una recensione già lasciata riprovare
+            // non serve: il modulo sparisce. Gli altri errori lo lasciano.
+            const definitivo = codice === 'link_non_valido' || codice === 'recensione_gia_lasciata';
+            mostraEsito(messaggio, definitivo);
+            if (!definitivo) riattiva(btn);
+            return;
         }
 
-        mostraEsito('Thanks for your feedback!', true);
+        mostraEsito(t('review_thanks'), true);
     } catch (error) {
-        mostraEsito(error.message || 'An error occurred. Please try again.', false);
-        btn.disabled = false;
-        btn.textContent = 'Submit review';
+        mostraEsito(t('generic_error'), false); // il server non ha risposto
+        riattiva(btn);
     }
 });
 
+function riattiva(btn) {
+    btn.disabled = false;
+    btn.textContent = t('review_submit');
+}
+
+// Link senza parametri: stesso messaggio del server per un link sbagliato.
 if (!bookingId || !token) {
-    mostraEsito('Invalid link: missing required parameters.', true);
+    mostraEsito(t('errore_link_non_valido'), true);
 }

@@ -9,8 +9,8 @@ Gli errori che il sito pubblico può mostrare hanno per `detail` un codice
 ("orario_non_disponibile"), non una frase (decisione P10, pezzo 6.2): il sito
 lo traduce con la chiave errore_<codice> di frontend/js/i18n.js, in inglese e
 in italiano. Un codice nuovo va aggiunto lì in entrambe le lingue, e
-tests/test_codici_errore.py lo controlla. Le frasi della recensione restano
-fino al 6.3, che le cambia insieme alla pagina che le mostra.
+tests/test_codici_errore.py lo controlla. Dal 6.3 vale anche per la
+recensione: nessun errore pubblico è più una frase.
 """
 
 import secrets
@@ -373,16 +373,19 @@ def lascia_recensione(request: Request, booking_id: int, recensione: ReviewCreat
     """
     booking = db.query(Booking).filter(Booking.id == booking_id).first()
     if not booking:
-        raise HTTPException(status_code=404, detail="Booking not found")
+        # Stesso codice del token sbagliato: per il cliente il problema (e la
+        # soluzione) è lo stesso, e a chi prova link a caso non si dice se la
+        # prenotazione esiste. Lo stato HTTP resta diverso.
+        raise HTTPException(status_code=404, detail="link_non_valido")
 
     # compare_digest e non ==: il confronto a tempo costante non rivela
     # quanti caratteri iniziali coincidono, chiudendo un attacco a tempo.
     if not booking.review_token or not secrets.compare_digest(recensione.token, booking.review_token):
-        raise HTTPException(status_code=403, detail="Invalid token")
+        raise HTTPException(status_code=403, detail="link_non_valido")
 
     esistente = db.query(Review).filter(Review.booking_id == booking_id).first()
     if esistente:
-        raise HTTPException(status_code=400, detail="You've already left a review for this session")
+        raise HTTPException(status_code=400, detail="recensione_gia_lasciata")
 
     db_review = Review(
         booking_id=booking_id,

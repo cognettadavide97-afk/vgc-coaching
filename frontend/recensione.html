@@ -4,6 +4,11 @@
     backend/scheduler.py). Non fa parte del wizard di prenotazione: legge
     booking_id e token dalla query string dell'URL, non richiede login —
     l'autenticazione È il token, che solo chi ha ricevuto l'email conosce.
+
+    Bilingue come le altre pagine pubbliche (pezzo 6.3): i testi hanno
+    data-i18n e si traducono con i18n.js, caricato prima di recensione.js
+    perché definisce t() e leggiErrore(). Il titolo della scheda resta in
+    inglese, come su index.html e about.html.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -25,16 +30,20 @@
                 <p class="brand-subtitle">VGC Coaching</p>
             </div>
         </div>
+        <div class="lang-switcher">
+            <button type="button" class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
+            <button type="button" class="lang-btn" data-lang="it" onclick="setLang('it')">IT</button>
+        </div>
     </header>
 
     <main>
         <section class="step-content active">
-            <h2>Leave a review</h2>
-            <p class="subtitle">Your rating helps us improve — it only takes a minute.</p>
+            <h2 data-i18n="review_heading">Leave a review</h2>
+            <p class="subtitle" data-i18n="review_subtitle">Your rating helps us improve — it only takes a minute.</p>
 
             <div id="recensione-form-box">
                 <div class="duration-selector">
-                    <h3>Rating</h3>
+                    <h3 data-i18n="review_rating">Rating</h3>
                     <div class="duration-buttons" id="voto-buttons">
                         <button type="button" class="duration-btn" data-voto="1">1</button>
                         <button type="button" class="duration-btn" data-voto="2">2</button>
@@ -45,17 +54,18 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="commento">Comment (optional)</label>
-                    <textarea id="commento" rows="4" placeholder="Tell us how it went..."></textarea>
+                    <label for="commento" data-i18n="review_comment_label">Comment (optional)</label>
+                    <textarea id="commento" rows="4" data-i18n-placeholder="review_comment_placeholder" placeholder="Tell us how it went..."></textarea>
                 </div>
 
-                <button class="btn-primary" id="btn-invia-recensione">Submit review</button>
+                <button class="btn-primary" id="btn-invia-recensione" data-i18n="review_submit">Submit review</button>
             </div>
 
             <p id="recensione-esito" class="subtitle"></p>
         </section>
     </main>
 
+    <script src="/static/js/i18n.js"></script>
     <script src="/static/js/recensione.js"></script>
 </body>
 </html>

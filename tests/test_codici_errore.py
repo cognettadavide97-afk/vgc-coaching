@@ -14,15 +14,6 @@ RADICE = Path(__file__).resolve().parent.parent
 ROUTER_PUBBLICI = ("booking.py", "users.py", "disponibilita.py")
 CODICE = re.compile(r"[a-z]+(?:_[a-z]+)+")
 
-# Gli errori della pagina recensione restano frasi fino al 6.3, che li cambia
-# insieme alla pagina che li mostra: prima, recensione.js mostrerebbe i codici
-# così come arrivano.
-FRASI_FINO_AL_6_3 = {
-    "Booking not found",
-    "Invalid token",
-    "You've already left a review for this session",
-}
-
 
 def _detail_dei_router_pubblici():
     detail = []
@@ -41,8 +32,9 @@ def _dizionari_i18n():
 def test_ogni_errore_pubblico_e_un_codice():
     detail = _detail_dei_router_pubblici()
     assert detail, "nessun detail trovato: il test non prova nulla"
+    # Dal 6.3 senza eccezioni: anche la pagina recensione traduce i codici.
     frasi = {d for d in detail if not CODICE.fullmatch(d)}
-    assert frasi <= FRASI_FINO_AL_6_3, frasi
+    assert not frasi, frasi
 
 
 def test_ogni_codice_ha_la_traduzione_in_entrambe_le_lingue():
@@ -51,3 +43,17 @@ def test_ogni_codice_ha_la_traduzione_in_entrambe_le_lingue():
     for lingua, dizionario in _dizionari_i18n().items():
         mancanti = {c for c in codici if f"errore_{c}:" not in dizionario}
         assert not mancanti, (lingua, mancanti)
+
+
+def test_la_pagina_recensione_traduce_i_suoi_testi():
+    # Pezzo 6.3: era l'unica pagina pubblica senza i18n.js, e la raggiungono i
+    # clienti dal link nell'email. i18n.js va caricato prima: definisce t() e
+    # leggiErrore(), che recensione.js usa. Avvisi ed esiti non hanno testi
+    # scritti a mano: passano da t() o da leggiErrore().
+    pagina = (RADICE / "frontend" / "recensione.html").read_text(encoding="utf-8")
+    assert "/static/js/i18n.js" in pagina
+    assert pagina.index("/static/js/i18n.js") < pagina.index("/static/js/recensione.js")
+
+    script = (RADICE / "frontend" / "js" / "recensione.js").read_text(encoding="utf-8")
+    assert not re.search(r"""(alert|mostraEsito)\(\s*['"`]""", script)
+    assert not re.search(r"""textContent\s*=\s*['"`]""", script)

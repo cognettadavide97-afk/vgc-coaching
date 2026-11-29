@@ -58,6 +58,7 @@ def test_recensione_con_token_sbagliato_viene_rifiutata(client, db):
     })
 
     assert res.status_code == 403
+    assert res.json()["detail"] == "link_non_valido"
 
 
 def test_doppia_recensione_rifiutata(client, db):
@@ -67,6 +68,7 @@ def test_doppia_recensione_rifiutata(client, db):
     res = client.post(f"/bookings/{prenotazione['id']}/recensione", json={"token": token, "voto": 2})
 
     assert res.status_code == 400
+    assert res.json()["detail"] == "recensione_gia_lasciata"
 
 
 def test_recensione_approvata_compare_nella_vetrina_pubblica(client, db):

@@ -1,5 +1,5 @@
 // Traduzione italiano/inglese delle pagine pubbliche: index.html,
-// about.html e privacy.html. Nessuna libreria: il progetto non ha un
+// about.html, privacy.html e recensione.html. Nessuna libreria: il progetto non ha un
 // build step. Il pannello di amministrazione non lo carica, resta in
 // italiano.
 //
@@ -86,7 +86,7 @@ const TRANSLATIONS = {
         use_package_session: 'Use a session from the "{name}" package ({used}/{total} remaining) — Free',
         name_email_required: 'Name and email are required.',
         generic_error: 'An error occurred. Please try again.',
-        // Messaggi decisi dal sito, non dal server (vedi leggiErrore in app.js).
+        // Messaggi decisi dal sito, non dal server (vedi leggiErrore in fondo al file).
         invalid_data_error: 'Please check the details you entered (for example the email).',
         too_many_requests_error: 'Too many requests: please try again in a minute.',
         packages_check_failed: "We couldn't check your packages: if you have one, reload the page before confirming.",
@@ -111,6 +111,8 @@ const TRANSLATIONS = {
         errore_email_mancante: 'Please enter your email to book.',
         errore_utente_non_trovato: "We couldn't find your details: please reload the page and try again.",
         errore_email_non_corrisponde: "The email doesn't match your details: please check it and try again.",
+        errore_link_non_valido: 'This link is not valid: please open the full link from the email you received.',
+        errore_recensione_gia_lasciata: "You've already left a review for this session: thank you!",
         at_time_connector: 'at',
         unit_hour: 'hour',
         unit_hours: 'hours',
@@ -150,6 +152,15 @@ const TRANSLATIONS = {
         reviews_title: 'Client Reviews',
         reviews_subtitle: 'Reviews from past students will appear here soon.',
         reviews_placeholder: 'No reviews to show yet.',
+        // Pagina recensione (recensione.html, dal link nell'email)
+        review_heading: 'Leave a review',
+        review_subtitle: 'Your rating helps us improve — it only takes a minute.',
+        review_rating: 'Rating',
+        review_comment_label: 'Comment (optional)',
+        review_comment_placeholder: 'Tell us how it went...',
+        review_submit: 'Submit review',
+        review_select_rating: 'Please select a rating from 1 to 5.',
+        review_thanks: 'Thanks for your feedback!',
 
         // Privacy policy (frontend/privacy.html)
         privacy_page_title: 'Privacy Policy',
@@ -264,6 +275,8 @@ const TRANSLATIONS = {
         errore_email_mancante: 'Inserisci la tua email per prenotare.',
         errore_utente_non_trovato: 'Non troviamo i tuoi dati: ricarica la pagina e riprova.',
         errore_email_non_corrisponde: "L'email non corrisponde ai tuoi dati: controllala e riprova.",
+        errore_link_non_valido: "Questo link non è valido: apri quello completo dell'email che hai ricevuto.",
+        errore_recensione_gia_lasciata: 'Hai già lasciato una recensione per questa sessione: grazie!',
         at_time_connector: 'alle',
         unit_hour: 'ora',
         unit_hours: 'ore',
@@ -299,6 +312,14 @@ const TRANSLATIONS = {
         reviews_title: 'Recensioni dei clienti',
         reviews_subtitle: 'Le recensioni degli studenti passati appariranno presto qui.',
         reviews_placeholder: 'Nessuna recensione da mostrare ancora.',
+        review_heading: 'Lascia una recensione',
+        review_subtitle: 'Il tuo voto ci aiuta a migliorare: ci vuole un minuto.',
+        review_rating: 'Voto',
+        review_comment_label: 'Commento (facoltativo)',
+        review_comment_placeholder: 'Raccontaci come è andata...',
+        review_submit: 'Invia recensione',
+        review_select_rating: 'Scegli un voto da 1 a 5.',
+        review_thanks: 'Grazie per il tuo feedback!',
 
         // Informativa privacy (frontend/privacy.html)
         privacy_page_title: 'Informativa sulla Privacy',
@@ -348,6 +369,30 @@ function tf(chiave, valori) {
         testo = testo.replace(`{${nomeSegnaposto}}`, valori[nomeSegnaposto]);
     }
     return testo;
+}
+
+// ─── ERRORI DAL SERVER ────────────────────────────────────────
+// Il server non scrive frasi per il pubblico: nel detail manda un codice
+// ("orario_non_disponibile"), che qui diventa il messaggio della chiave
+// errore_<codice> di TRANSLATIONS, nella lingua scelta (decisione P10, pezzo
+// 6.2). Restituisce anche il codice, per chi deve reagire a un errore
+// preciso (vedi la conferma della prenotazione in app.js). Sta qui e non in
+// app.js perché la usa anche recensione.js (pezzo 6.3): una copia per
+// pagina sarebbe da tenere allineata a mano. Un codice senza
+// traduzione, o una risposta senza codice, dà il messaggio generico:
+// meglio generico che una parola tecnica a schermo.
+async function leggiErrore(res) {
+    // 429 viene dal limitatore delle richieste (slowapi), che non usa
+    // detail; un 422 senza codice è la validazione di FastAPI, che rifiuta
+    // un dato del modulo: quasi sempre un'email scritta male.
+    if (res.status === 429) return { codice: null, messaggio: t('too_many_requests_error') };
+    const { detail } = await res.json().catch(() => ({}));
+    if (typeof detail !== 'string') {
+        return { codice: null, messaggio: t(res.status === 422 ? 'invalid_data_error' : 'generic_error') };
+    }
+    // t() restituisce la chiave stessa se manca la traduzione.
+    const chiave = `errore_${detail}`;
+    return { codice: detail, messaggio: t(chiave) !== chiave ? t(chiave) : t('generic_error') };
 }
 
 // Applica la traduzione a tutta la pagina. Da richiamare all'avvio e a
