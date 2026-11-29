@@ -48,8 +48,9 @@ const TRANSLATIONS = {
         error_loading_slots: 'Error loading slots.',
         session_type: 'Session type',
         session_duration: 'Session duration',
-        duration_1h: '1 hour — €20',
-        duration_2h: '2 hours — €40',
+        // {price} lo riempie app.js con il prezzo letto da GET /listino/.
+        duration_1h: '1 hour — {price}',
+        duration_2h: '2 hours — {price}',
         continue_btn: 'Continue →',
 
         // Servizi (stessa terminologia del materiale promozionale del coach)
@@ -81,6 +82,7 @@ const TRANSLATIONS = {
         confirm_booking: '✓ Confirm booking',
         sending: 'Sending...',
         free_package: 'Free (package)',
+        prices_unavailable: 'Prices could not be loaded: please reload the page in a moment.',
         use_package_session: 'Use a session from the "{name}" package ({used}/{total} remaining) — Free',
         name_email_required: 'Name and email are required.',
         generic_error: 'An error occurred. Please try again.',
@@ -96,9 +98,8 @@ const TRANSLATIONS = {
         // Pacchetti
         packages_title: 'Packages',
         packages_subtitle: 'More sessions, discounted price — select one below or message me on Discord',
-        pkg_intro_details: '2 sessions, 2 hours each',
-        pkg_team_details: '4 sessions, 2 hours each',
-        pkg_tour_details: '6 sessions, 2 hours each',
+        // Un modello solo per i tre pacchetti: numeri da GET /listino/.
+        pkg_details: '{sessioni} sessions, {ore} hours each',
         pkg_intro_li1: 'Game fundamentals',
         pkg_intro_li2: 'Replay analysis: mistakes and reads',
         pkg_intro_li3: 'Dynamic ladder sessions',
@@ -184,8 +185,8 @@ const TRANSLATIONS = {
         error_loading_slots: 'Errore nel caricamento degli slot.',
         session_type: 'Tipo di sessione',
         session_duration: 'Durata sessione',
-        duration_1h: '1 ora — €20',
-        duration_2h: '2 ore — €40',
+        duration_1h: '1 ora — {price}',
+        duration_2h: '2 ore — {price}',
         continue_btn: 'Continua →',
 
         service_vod_review: 'Analisi Replay',
@@ -214,6 +215,7 @@ const TRANSLATIONS = {
         confirm_booking: '✓ Conferma prenotazione',
         sending: 'Invio in corso...',
         free_package: 'Gratis (pacchetto)',
+        prices_unavailable: 'Non è stato possibile caricare i prezzi: ricarica la pagina tra poco.',
         use_package_session: 'Usa una sessione dal pacchetto "{name}" ({used}/{total} rimanenti) — Gratis',
         name_email_required: 'Nome e email sono obbligatori.',
         generic_error: 'Si è verificato un errore. Riprova.',
@@ -227,9 +229,7 @@ const TRANSLATIONS = {
 
         packages_title: 'Pacchetti',
         packages_subtitle: 'Più sessioni, prezzo scontato — selezionane uno qui sotto oppure scrivimi su Discord',
-        pkg_intro_details: '2 sessioni, 2 ore ciascuna',
-        pkg_team_details: '4 sessioni, 2 ore ciascuna',
-        pkg_tour_details: '6 sessioni, 2 ore ciascuna',
+        pkg_details: '{sessioni} sessioni, {ore} ore ciascuna',
         pkg_intro_li1: 'Fondamentali di gioco',
         pkg_intro_li2: 'Analisi replay: errori e letture',
         pkg_intro_li3: 'Sessioni dinamiche in ladder',

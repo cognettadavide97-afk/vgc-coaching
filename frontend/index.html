@@ -187,20 +187,19 @@
             <div class="duration-selector">
                 <h3 data-i18n="session_duration">Session duration</h3>
                 <div class="duration-buttons">
-                    <!-- data-hours/data-price: stesso concetto di data-service sopra, letti da app.js per calcolare il prezzo -->
+                    <!-- data-hours: stesso concetto di data-service sopra, letto da app.js.
+                         Il testo con il prezzo lo scrive app.js leggendo GET /listino/
+                         (pezzo 5.2): niente data-i18n, perché la traduzione
+                         sostituirebbe tutto il testo e cancellerebbe il prezzo. -->
                     <!-- Il default è 1 ora, e deve restare allineato a `state` in
                          app.js: da qui dipende solo l'evidenziazione del bottone,
                          non la durata effettivamente usata. Parte da 1 ora perché
-                         la vista da 2 ore mostra soltanto gli slot che iniziano
-                         alle 15:00 o alle 17:00, quindi con 2 ore preselezionate
-                         il visitatore vedeva meno disponibilità di quanta ce ne
-                         fosse, senza capire perché. -->
-                    <button class="duration-btn active" data-hours="1" data-price="20" data-i18n="duration_1h">
-                        1 hour — €20
-                    </button>
-                    <button class="duration-btn" data-hours="2" data-price="40" data-i18n="duration_2h">
-                        2 hours — €40
-                    </button>
+                         la vista da 2 ore mostra soltanto gli inizi delle sessioni
+                         lunghe, ogni 2 ore dall'inizio di ogni regola del coach,
+                         quindi con 2 ore preselezionate il visitatore vedrebbe meno
+                         disponibilità di quanta ce ne sia, senza capire perché. -->
+                    <button class="duration-btn active" data-hours="1">1 hour — —</button>
+                    <button class="duration-btn" data-hours="2">2 hours — —</button>
                 </div>
             </div>
 
@@ -318,9 +317,14 @@
                 </label>
             </div>
 
+            <!-- Mostrato da app.js se GET /listino/ non risponde: senza prezzi
+                 la conferma resta disattivata (vedi caricaListino). -->
+            <p class="subtitle listino-errore" data-i18n="prices_unavailable" style="display:none">Prices could not be loaded: please reload the page in a moment.</p>
+
             <div class="btn-row">
                 <button class="btn-secondary" id="btn-back-2" data-i18n="back_btn">← Back</button>
-                <button class="btn-primary" id="btn-confirm" data-i18n="confirm_booking">
+                <!-- Parte disattivato: lo attiva app.js quando arriva il listino. -->
+                <button class="btn-primary" id="btn-confirm" data-i18n="confirm_booking" disabled>
                     ✓ Confirm booking
                 </button>
             </div>
@@ -356,6 +360,11 @@
         i contatti al coach, che lo assegna per davvero da
         /admin/pacchetti dopo aver ricevuto il pagamento concordato
         privatamente. Vedi selezionaPacchetto() in app.js.
+
+        Nome, dettagli e prezzi delle card li scrive app.js leggendo
+        GET /listino/ (pezzo 5.2); qui restano solo le descrizioni, che sono
+        testi da tradurre. I bottoni partono disattivati: senza listino il
+        visitatore chiederebbe un pacchetto senza vederne nome né prezzo.
     -->
     <section class="pacchetti-section">
         <h2 data-i18n="packages_title">Packages</h2>
@@ -363,41 +372,42 @@
         <div class="pacchetti-grid">
             <div class="pacchetto-card">
                 <span class="pacchetto-tag">INTRO</span>
-                <h3>Competitive Intro</h3>
-                <p class="pacchetto-dettagli" data-i18n="pkg_intro_details">2 sessions, 2 hours each</p>
-                <p class="pacchetto-prezzo"><s>€80</s> €70</p>
+                <h3>—</h3>
+                <p class="pacchetto-dettagli">—</p>
+                <p class="pacchetto-prezzo">—</p>
                 <ul>
                     <li data-i18n="pkg_intro_li1">Game fundamentals</li>
                     <li data-i18n="pkg_intro_li2">Replay analysis: mistakes and reads</li>
                     <li data-i18n="pkg_intro_li3">Dynamic ladder sessions</li>
                 </ul>
-                <button type="button" class="btn-primary pacchetto-select-btn" data-tipo="intro" data-nome="Competitive Intro" data-i18n="pkg_select_btn">Select this package</button>
+                <button type="button" class="btn-primary pacchetto-select-btn" data-tipo="intro" data-i18n="pkg_select_btn" disabled>Select this package</button>
             </div>
             <div class="pacchetto-card">
                 <span class="pacchetto-tag">TEAM</span>
-                <h3>Team Building Session</h3>
-                <p class="pacchetto-dettagli" data-i18n="pkg_team_details">4 sessions, 2 hours each</p>
-                <p class="pacchetto-prezzo"><s>€160</s> €130</p>
+                <h3>—</h3>
+                <p class="pacchetto-dettagli">—</p>
+                <p class="pacchetto-prezzo">—</p>
                 <ul>
                     <li data-i18n="pkg_team_li1">From concept to a finished team</li>
                     <li data-i18n="pkg_team_li2">Testing sessions</li>
                     <li data-i18n="pkg_team_li3">Final review and optimisation</li>
                 </ul>
-                <button type="button" class="btn-primary pacchetto-select-btn" data-tipo="team" data-nome="Team Building Session" data-i18n="pkg_select_btn">Select this package</button>
+                <button type="button" class="btn-primary pacchetto-select-btn" data-tipo="team" data-i18n="pkg_select_btn" disabled>Select this package</button>
             </div>
             <div class="pacchetto-card">
                 <span class="pacchetto-tag">TOUR</span>
-                <h3>Tournament Prep</h3>
-                <p class="pacchetto-dettagli" data-i18n="pkg_tour_details">6 sessions, 2 hours each</p>
-                <p class="pacchetto-prezzo"><s>€240</s> €190</p>
+                <h3>—</h3>
+                <p class="pacchetto-dettagli">—</p>
+                <p class="pacchetto-prezzo">—</p>
                 <ul>
                     <li data-i18n="pkg_tour_li1">Current meta analysis and team study</li>
                     <li data-i18n="pkg_tour_li2">Flowcharts and working documents</li>
                     <li data-i18n="pkg_tour_li3">Final check and review before the event</li>
                 </ul>
-                <button type="button" class="btn-primary pacchetto-select-btn" data-tipo="tour" data-nome="Tournament Prep" data-i18n="pkg_select_btn">Select this package</button>
+                <button type="button" class="btn-primary pacchetto-select-btn" data-tipo="tour" data-i18n="pkg_select_btn" disabled>Select this package</button>
             </div>
         </div>
+        <p class="subtitle listino-errore" data-i18n="prices_unavailable" style="display:none">Prices could not be loaded: please reload the page in a moment.</p>
         <p class="pacchetti-footer" data-i18n="pkg_footer">Every session includes a written recap — on Discord, ENG/ITA</p>
 
         <!--

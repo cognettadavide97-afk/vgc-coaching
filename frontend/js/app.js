@@ -21,8 +21,7 @@ const state = {
     // il visitatore vedrebbe una parte sola della disponibilità, senza
     // nessun indizio del perché. Un orario "insolito" -- le 16:00, per dire --
     // sembrerebbe non esistere.
-    selectedHours: 1,        // durata scelta
-    selectedPrice: 20,       // prezzo calcolato
+    selectedHours: 1,        // durata scelta; il prezzo si legge dal listino (prezzoSessione)
     selectedService: 'vod_review', // tipo di servizio scelto
     userId: null,              // id utente creato nel DB
     pacchettoAttivo: null,      // { id, nome, sessioni_residue, durata_sessione_ore } se trovato per l'email inserita
@@ -39,6 +38,71 @@ function getServiceLabel(servizio) {
 
 function getStatusLabel(stato) {
     return t(`status_${stato}`);
+}
+
+// ─── LISTINO ──────────────────────────────────────────────────
+// Prezzi e nomi dei pacchetti arrivano da GET /listino/ (decisione P5,
+// pezzo 5.2): l'unica copia vive in services/listino_service.py, e qui non
+// ce n'è nessuna. Solo per mostrarli: l'importo di una prenotazione lo
+// decide sempre il server.
+//
+// Gli elementi che li mostrano non hanno data-i18n: applyTranslations()
+// ne sostituirebbe tutto il testo con il modello tradotto, cancellando il
+// prezzo. Li ridisegna mostraListino(), all'avvio e a ogni cambio lingua.
+let listino = null;
+
+// Centesimi, come nel database, in euro con il simbolo davanti, come
+// scritto finora sul sito; i decimali solo se ci sono (1950 → 19.50).
+function formatEuro(centesimi) {
+    const euro = centesimi / 100;
+    return '€' + (Number.isInteger(euro) ? euro : euro.toFixed(2));
+}
+
+// "—" finché il listino non c'è: meglio un trattino di un "€NaN".
+function prezzoSessione(ore) {
+    const centesimi = listino ? listino.sessioni[String(ore)] : undefined;
+    return centesimi === undefined ? '—' : formatEuro(centesimi);
+}
+
+function mostraListino() {
+    document.querySelectorAll('.duration-btn').forEach(btn => {
+        btn.textContent = tf(`duration_${btn.dataset.hours}h`, { price: prezzoSessione(btn.dataset.hours) });
+    });
+    if (!listino) return;
+    document.querySelectorAll('.pacchetto-select-btn').forEach(btn => {
+        const pacchetto = listino.pacchetti[btn.dataset.tipo];
+        const card = btn.closest('.pacchetto-card');
+        card.querySelector('h3').textContent = pacchetto.nome;
+        card.querySelector('.pacchetto-dettagli').textContent = tf('pkg_details', {
+            sessioni: pacchetto.sessioni_totali,
+            ore: pacchetto.durata_sessione_ore
+        });
+        // Prezzo pieno barrato accanto a quello scontato. Con textContent e
+        // un <s> creato a parte, non con innerHTML: nessun testo del server
+        // viene mai interpretato come HTML.
+        const pieno = document.createElement('s');
+        pieno.textContent = formatEuro(pacchetto.prezzo_pieno_cents);
+        card.querySelector('.pacchetto-prezzo').replaceChildren(pieno, ` ${formatEuro(pacchetto.prezzo_cents)}`);
+    });
+}
+
+// Senza listino la conferma e i pacchetti restano disattivati (partono
+// così in index.html): si prenoterebbe o si chiederebbe un pacchetto
+// senza vederne il prezzo. Lo si dice, come per gli orari non caricati.
+async function caricaListino() {
+    mostraListino(); // i "—" nella lingua scelta, intanto che si aspetta
+    try {
+        const res = await fetch('/listino/');
+        if (!res.ok) throw new Error('Price list not loaded');
+        listino = await res.json();
+    } catch (error) {
+        document.querySelectorAll('.listino-errore').forEach(el => { el.style.display = 'block'; });
+        return;
+    }
+    mostraListino();
+    aggiornaRiepilogo();
+    document.getElementById('btn-confirm').disabled = false;
+    document.querySelectorAll('.pacchetto-select-btn').forEach(btn => { btn.disabled = false; });
 }
 
 // ─── LOGIN DISCORD (opzionale, non blocca mai il guest checkout) ──
@@ -356,7 +420,6 @@ document.querySelectorAll('.duration-btn').forEach(btn => {
         document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         state.selectedHours = parseInt(btn.dataset.hours);
-        state.selectedPrice = parseInt(btn.dataset.price);
 
         // cambiando durata, gli orari mostrati cambiano: la selezione
         // precedente potrebbe non essere più valida/visibile
@@ -381,7 +444,7 @@ document.getElementById('btn-back-1').addEventListener('click', () => {
 function aggiornaPrezzoRiepilogo() {
     const checkbox = document.getElementById('usa-pacchetto');
     const usaPacchetto = checkbox && checkbox.checked;
-    document.getElementById('summary-price').textContent = usaPacchetto ? t('free_package') : `€${state.selectedPrice}`;
+    document.getElementById('summary-price').textContent = usaPacchetto ? t('free_package') : prezzoSessione(state.selectedHours);
 }
 
 // Mostra il checkbox "usa pacchetto" se lo studente ha un pacchetto
@@ -576,9 +639,10 @@ document.getElementById('btn-invia-consulenza').addEventListener('click', async 
 document.querySelectorAll('.pacchetto-select-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         state.pacchettoRichiestaTipo = btn.dataset.tipo;
-        state.pacchettoRichiestaNome = btn.dataset.nome;
+        // Il bottone si attiva solo quando il listino è arrivato (caricaListino).
+        state.pacchettoRichiestaNome = listino.pacchetti[btn.dataset.tipo].nome;
 
-        document.getElementById('pacchetto-selezionato-nome').textContent = btn.dataset.nome;
+        document.getElementById('pacchetto-selezionato-nome').textContent = state.pacchettoRichiestaNome;
         const form = document.getElementById('pacchetto-form');
         form.style.display = 'block';
         document.getElementById('pacchetto-esito').textContent = '';
@@ -629,6 +693,7 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
 // i18n.js ritraduce da solo gli elementi con data-i18n. Qui si
 // ridisegnano i contenuti generati da questo file, che non ne hanno.
 document.addEventListener('langchange', () => {
+    mostraListino();
     renderSlots();
     aggiornaRiepilogo();
     // La barra di login è costruita interamente qui: senza attributi
@@ -642,6 +707,7 @@ document.addEventListener('langchange', () => {
 
 // ─── AVVIO ────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+    caricaListino();
     loadSlots();
     initDiscordLogin();
 });

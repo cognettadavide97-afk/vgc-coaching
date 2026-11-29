@@ -5,6 +5,8 @@ valore del listino e controllano che chi lo usa lo segua: un modulo con una
 copia propria resterebbe al valore vecchio e il test fallirebbe.
 """
 
+import re
+from pathlib import Path
 from typing import get_args
 
 import backend.routers.admin.packages as admin_packages
@@ -77,3 +79,24 @@ def test_servizi_e_pacchetti_accettati_sono_quelli_del_listino():
     assert get_args(ServiceType) == tuple(listino.SERVICE_LABELS)
     for schema in (PackageCreate, PacchettoRichiestaCreate):
         assert get_args(schema.model_fields["tipo"].annotation) == tuple(listino.CATALOGO_PACCHETTI), schema.__name__
+
+
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+
+
+def test_il_sito_non_ha_prezzi_scritti_a_mano():
+    # Pezzo 5.2: il sito pubblico legge prezzi e nomi dei pacchetti da
+    # GET /listino/. Una cifra accanto a "€", un data-price o un nome di
+    # pacchetto scritto nella pagina sarebbe una copia che resta indietro
+    # al primo cambio di listino, senza che nessun test se ne accorga.
+    for nome_file in ("index.html", "js/i18n.js", "js/app.js"):
+        testo = (FRONTEND / nome_file).read_text(encoding="utf-8")
+        assert not re.search(r"€\s*\d|\d\s*€", testo), nome_file
+        assert "data-price" not in testo, nome_file
+        assert "data-nome" not in testo, nome_file
+
+    pagina = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    for pacchetto in listino.CATALOGO_PACCHETTI.values():
+        # Solo il titolo della card: "Tournament Prep" è anche il nome di un
+        # servizio, e quello resta nella pagina come testo tradotto.
+        assert f"<h3>{pacchetto['nome']}</h3>" not in pagina, pacchetto["nome"]

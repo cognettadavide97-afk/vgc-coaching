@@ -56,9 +56,10 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   `create_all`, non dalle migrazioni.
 - **I commenti didattici spiegano il *perché*: non rimuoverli.** Non sono rumore da ripulire in un
   refactor — sono il solo posto in cui vivono le ragioni di metà delle voci qui sopra.
-- Listino solo in `services/listino_service.py`, mostrato da `GET /listino/` (P5). Finché le voci 22 e 33 sono
-  aperte, sito (`data-price` e prezzi in `index.html`, `i18n.js`) e pannello (`CATALOGO_PACCHETTI`,
-  `SERVICE_LABELS` in `admin.js`) ne hanno una copia: un prezzo cambiato va riportato anche lì (R9/R10, 22-23).
+- Listino solo in `services/listino_service.py`, mostrato da `GET /listino/` (P5). Il sito lo legge da lì
+  (pezzo 5.2: nessun prezzo scritto a mano, lo controlla `tests/test_listino.py`). Finché la voce 33 è aperta, il
+  pannello (`CATALOGO_PACCHETTI`, `SERVICE_LABELS` in `admin.js`) ne ha una copia: un prezzo cambiato va riportato
+  anche lì (R10, 33).
 
 ## Regole di lavoro
 
