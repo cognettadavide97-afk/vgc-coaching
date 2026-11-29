@@ -100,3 +100,17 @@ def test_il_sito_non_ha_prezzi_scritti_a_mano():
         # Solo il titolo della card: "Tournament Prep" è anche il nome di un
         # servizio, e quello resta nella pagina come testo tradotto.
         assert f"<h3>{pacchetto['nome']}</h3>" not in pagina, pacchetto["nome"]
+
+
+def test_il_pannello_non_ha_copie_del_listino():
+    # Pezzo 5.3: anche il pannello legge nomi e prezzi da GET /listino/.
+    # Una copia in admin.js contiene per forza i nomi come stringhe (tra
+    # apici, in un oggetto o in un confronto): cercarli prende anche una copia
+    # ridotta, come quella che il pannello aveva fino al 5.2 (nomi, sessioni e
+    # prezzi in euro, senza "€" accanto alle cifre).
+    pannello = (FRONTEND / "js/admin.js").read_text(encoding="utf-8")
+    nomi = [p["nome"] for p in listino.CATALOGO_PACCHETTI.values()] + list(listino.SERVICE_LABELS.values())
+    for nome in nomi:
+        for apice in ("'", '"', "`"):
+            assert f"{apice}{nome}{apice}" not in pannello, nome
+    assert not re.search(r"€\s*\d|\d\s*€", pannello)

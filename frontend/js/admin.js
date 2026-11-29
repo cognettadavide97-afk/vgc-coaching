@@ -186,21 +186,32 @@ const GIORNI_SETTIMANA = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Vene
 // backend (0=lunedì ... 6=domenica), perché la traduzione avviene per
 // posizione.
 
-const SERVICE_LABELS = {
-    vod_review: 'VOD Review',
-    team_building: 'Team Building',
-    bo3_sparring: 'Bo3 Sparring',
-    tournament_prep: 'Tournament Prep'
-};
+// ─── LISTINO ─────────────────────────────────────────────────
+// Nomi dei servizi e catalogo dei pacchetti arrivano da GET /listino/
+// (decisione P5, pezzo 5.3): l'unica copia vive in
+// services/listino_service.py, e qui non ce n'è nessuna. L'endpoint è
+// pubblico, quindi si chiede all'apertura della pagina, senza token:
+// mentre il coach scrive la password il listino è già arrivato.
+let listino = null;
 
-// Copia ridotta del catalogo, con i soli campi necessari a comporre il
-// modale di assegnazione. La fonte autoritativa per prezzi e sessioni
-// resta il backend.
-const CATALOGO_PACCHETTI = {
-    intro: { nome: 'Competitive Intro', sessioni: 2, prezzo: 70 },
-    team: { nome: 'Team Building Session', sessioni: 4, prezzo: 130 },
-    tour: { nome: 'Tournament Prep', sessioni: 6, prezzo: 190 }
-};
+async function caricaListino() {
+    try {
+        const res = await fetch('/listino/');
+        if (res.ok) listino = await res.json();
+    } catch (error) {
+        console.error('Errore listino:', error);
+    }
+}
+
+// Senza listino si mostra la chiave grezza ("vod_review"), come per un
+// servizio sconosciuto: il pannello resta usabile.
+function nomeServizio(chiave) {
+    return (listino && listino.servizi[chiave]) || chiave;
+}
+
+function nomePacchetto(tipo) {
+    return (listino && listino.pacchetti[tipo] && listino.pacchetti[tipo].nome) || tipo;
+}
 
 // sfugge caratteri HTML per evitare che testo inserito dallo studente
 // (link VOD, codice replay, ecc.) venga interpretato come markup nel pannello
@@ -338,7 +349,7 @@ async function caricaAnalytics() {
             document.getElementById('chart-servizi'),
             // renderBarChart mostra il campo così com'è: qui il codice tecnico
             // del servizio viene sostituito con la sua etichetta leggibile.
-            analytics.servizi_piu_richiesti.map(s => ({ ...s, servizio: SERVICE_LABELS[s.servizio] || s.servizio })),
+            analytics.servizi_piu_richiesti.map(s => ({ ...s, servizio: nomeServizio(s.servizio) })),
             'servizio', 'conteggio'
         );
     } catch (error) {
@@ -391,7 +402,7 @@ async function caricaPrenotazioni(pagina = 1) {
                                 <small style="color:#888">${escapeHtml(p.cliente.email)}</small>
                                 ${p.cliente.discord ? `<br><small style="color:#888">Discord: ${escapeHtml(p.cliente.discord)}</small>` : ''}
                             </td>
-                            <td>${SERVICE_LABELS[p.servizio] || p.servizio}</td>
+                            <td>${escapeHtml(nomeServizio(p.servizio))}</td>
                             <td>${p.slot.data} ${p.slot.ora}</td>
                             <td>${p.durata_ore}h</td>
                             <td>€${p.prezzo_euro.toFixed(2)}</td>
@@ -654,7 +665,15 @@ function chiudiNoteCliente() {
 // Stesso pattern del modale note tecniche sopra (apriNoteCliente):
 // un overlay creato una sola volta con document.createElement e poi
 // riusato, riempito ogni volta con contenuto fresco.
-function apriAssegnaPacchetto(userId, nomeCliente) {
+async function apriAssegnaPacchetto(userId, nomeCliente) {
+    // Senza listino non si vede cosa si assegna: un secondo tentativo, poi
+    // ci si ferma. Un pacchetto assegnato per errore va corretto a mano.
+    if (!listino) await caricaListino();
+    if (!listino) {
+        alert('Listino non caricato: ricarica la pagina.');
+        return;
+    }
+
     let overlay = document.getElementById('pacchetto-modal-overlay');
     if (!overlay) {
         overlay = document.createElement('div');
@@ -669,10 +688,10 @@ function apriAssegnaPacchetto(userId, nomeCliente) {
             <p style="font-size: 0.85rem; color: #888;">
                 Assegna SOLO dopo aver ricevuto il pagamento (concordato privatamente). Sessioni, durata e prezzo sono fissi dal catalogo, non modificabili qui.
             </p>
-            ${Object.entries(CATALOGO_PACCHETTI).map(([chiave, p]) => `
+            ${Object.entries(listino.pacchetti).map(([chiave, p]) => `
                 <button class="action-btn action-note pacchetto-scelta" style="width:100%; margin-bottom:0.5rem; text-align:left;"
-                    data-tipo="${chiave}">
-                    ${p.nome} — ${p.sessioni} sessioni — €${p.prezzo}
+                    data-tipo="${escapeHtml(chiave)}">
+                    ${escapeHtml(p.nome)} — ${p.sessioni_totali} sessioni — €${(p.prezzo_cents / 100).toFixed(2)}
                 </button>
             `).join('')}
             <div class="modal-actions">
@@ -680,8 +699,9 @@ function apriAssegnaPacchetto(userId, nomeCliente) {
             </div>
         </div>
     `;
-    // I bottoni del catalogo portano solo data-tipo (una chiave fissa e
-    // fidata: intro/team/tour); userId e nomeCliente restano in questa
+    // I bottoni del catalogo portano solo data-tipo (una chiave del listino
+    // del server, intro/team/tour: fidata, non un dato del pubblico, e
+    // comunque passata da escapeHtml); userId e nomeCliente restano in questa
     // funzione e arrivano ad assegnaPacchetto via JavaScript, senza mai
     // passare per un attributo HTML — così anche qui nessun dato del
     // cliente finisce dentro codice generato come stringa.
@@ -692,7 +712,7 @@ function apriAssegnaPacchetto(userId, nomeCliente) {
 }
 
 async function assegnaPacchetto(userId, tipo, nomeCliente) {
-    if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi assegnare "${CATALOGO_PACCHETTI[tipo].nome}" a ${nomeCliente}?`)) return;
+    if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi assegnare "${nomePacchetto(tipo)}" a ${nomeCliente}?`)) return;
 
     try {
         const res = await fetch('/admin/pacchetti', {
@@ -742,7 +762,7 @@ async function caricaPacchetti() {
                     ${pacchetti.map(p => `
                         <tr>
                             <td>#${p.user_id}</td>
-                            <td>${CATALOGO_PACCHETTI[p.tipo]?.nome || p.tipo}</td>
+                            <td>${escapeHtml(nomePacchetto(p.tipo))}</td>
                             <td>${p.sessioni_usate}/${p.sessioni_totali}</td>
                             <td>€${(p.prezzo_cents / 100).toFixed(2)}</td>
                             <td>${p.created_at.replace('T', ' ').slice(0, 16)}</td>
@@ -787,7 +807,7 @@ async function caricaRecensioni() {
                     ${recensioni.map(r => `
                         <tr>
                             <td>${escapeHtml(r.cliente.nome)}<br><small style="color:#888">${escapeHtml(r.cliente.email)}</small></td>
-                            <td>${SERVICE_LABELS[r.servizio] || r.servizio}</td>
+                            <td>${escapeHtml(nomeServizio(r.servizio))}</td>
                             <td>${'⭐'.repeat(r.voto)}</td>
                             <td>${r.commento ? escapeHtml(r.commento) : '<span style="color:#aaa">—</span>'}</td>
                             <td>${r.created_at}</td>
@@ -846,7 +866,7 @@ function etichettaOra(o) {
                 + (o.da_due_ore ? ' anche da 2 ore' : '');
         case 'prenotata': {
             const p = o.prenotazione;
-            const servizio = SERVICE_LABELS[p.servizio] || p.servizio;
+            const servizio = nomeServizio(p.servizio);
             return '<span class="badge badge-pending">Prenotata</span> '
                 + `${escapeHtml(p.cliente)}, ${escapeHtml(servizio)}`
                 + (p.stato === 'no_show' ? ' (no-show)' : '');
@@ -1153,8 +1173,10 @@ async function exportCSV() {
 // ─── AVVIO ───────────────────────────────────────────────────
 // permette di fare login premendo Invio
 document.addEventListener('DOMContentLoaded', () => {
-    // Nulla da caricare prima del login: qui si abilita solo l'invio del
-    // form con Invio.
+    // Prima del login si carica solo il listino, che è pubblico (vedi
+    // caricaListino); per il resto qui si abilita solo l'invio del form
+    // con Invio.
+    caricaListino();
     document.getElementById('login-password').addEventListener('keypress', (e) => {
         if (e.key === 'Enter') login();
     });

@@ -7,7 +7,7 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 - P3 — Prenotare senza login: login obbligatorio, conferma via email, tetto giornaliero o commenti resi onesti (14)
 - P4 — `/docs`, `/redoc` e `/openapi.json` restano pubblici? (21)
-- P5 ✅ (22/11) — Listino servito dal server: `services/listino_service.py` e `GET /listino/`, letto dal sito dal pezzo 5.2; resta la copia del pannello (33)
+- P5 ✅ (22/11) — Listino servito dal server: `services/listino_service.py` e `GET /listino/`, letto da sito (5.2) e pannello (5.3), senza copie
 - P6a — `User.telefono`: campo nel form pubblico o migrazione che lo rimuove (36)
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
 
@@ -28,7 +28,6 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 14 · R1+R2 — Identità dell'ospite = email pubblica, limite di prenotazioni aggirabile (decisione P3)
 - [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL
   (proxy TCP spento, verificato il 2026-11-12: si accende solo per una misura e si rispegne)
-- [ ] 33 · C5 — Etichette, pacchetti e prezzi barrati copiati nel pannello (`admin.js`; decisione P5, il sito legge il listino dal 5.2)
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6)
 - [ ] 18 · R12 — Percorsi relativi: il sito non parte se avviato fuori dalla radice
 - [ ] 35 — Scope Google Calendar ridotto a calendar.events (serve riautorizzare)
@@ -38,4 +37,4 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
 
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
-Accorpati: 23→22 (risolta nel 5.2) · 27→29 · 30→33 · 32→29 · 41→40 · 44→14.
+Accorpati: 23→22 (risolta nel 5.2) · 27→29 · 30→33 (risolta nel 5.3) · 32→29 · 41→40 · 44→14.
