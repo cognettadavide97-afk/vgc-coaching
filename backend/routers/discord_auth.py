@@ -32,11 +32,14 @@ DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID")
 DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET")
 DISCORD_OAUTH_REDIRECT_URI = os.getenv("DISCORD_OAUTH_REDIRECT_URI")
 
-# Determina se marcare i cookie come Secure. Non è deducibile da
-# request.url.scheme: l'HTTPS è terminato da un proxy a monte, quindi
-# all'applicazione la richiesta arriva sempre come HTTP. Il redirect URI è
-# un segnale d'ambiente già affidabile, perché in produzione deve
-# comunque essere https.
+# Determina se marcare i cookie come Secure. Non si deduce da
+# request.url.scheme: l'HTTPS è terminato da un proxy a monte, e
+# all'applicazione la richiesta arriva come HTTP. Dal pezzo 7.2a uvicorn si
+# fida del proxy di Railway (nixpacks.toml) e legge X-Forwarded-Proto, quindi
+# lo schema dice "https"; ma basterebbe avviare il server senza quella riga
+# per tornare a "http" e perdere il flag in silenzio. Il redirect URI è un
+# segnale d'ambiente più affidabile, perché in produzione deve comunque
+# essere https.
 _IS_PRODUZIONE = (DISCORD_OAUTH_REDIRECT_URI or "").startswith("https://")
 
 DISCORD_AUTHORIZE_URL = "https://discord.com/api/oauth2/authorize"

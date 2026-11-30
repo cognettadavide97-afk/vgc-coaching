@@ -1,5 +1,12 @@
 [phases.setup]
 nixPkgs = ["python311"]
 
+# --forwarded-allow-ips (pezzo 7.2a, voce 48): su Railway ogni richiesta arriva
+# da un proxy con un IP 100.64.0.x, diverso a ogni richiesta (misurato il
+# 2026-11-30), e l'IP del cliente sta in X-Forwarded-For. Uvicorn lo legge solo
+# dagli indirizzi di cui si fida, e di default si fida solo di 127.0.0.1: senza
+# questa gamma il rate limit contava gli sportelli del proxy, non i clienti.
+# Mai "*": chiunque potrebbe dichiarare un IP inventato a ogni richiesta e il
+# limite non lo fermerebbe più. tests/test_proxy.py legge questa riga.
 [start]
-cmd = "uvicorn backend.main:app --host 0.0.0.0 --port $PORT"
+cmd = "uvicorn backend.main:app --host 0.0.0.0 --port $PORT --forwarded-allow-ips 100.64.0.0/10"
