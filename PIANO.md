@@ -17,9 +17,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   e le email di conferma e promemoria (`email_service.py:139`, `:179`) l'ora di Roma senza dirlo: da Londra si prenotano
   le 14:00 e si leggono le 15:00. Si risolve con P11; `start_time_iso` è già nella risposta dello storico (`users.py:95`)
 - [ ] 48 — `GET /disponibilita/` non ha rate limit e legge Google a ogni visita (`routers/disponibilita.py:19-20`): pezzo
-  7.2b. L'IP del cliente da X-Real-IP è in `main.py` (7.2a); da verificare in produzione: `/disponibilita` reindirizza
-  a `https://`, con `?misura=pc|telefono` l'IP dei Deploy Logs coincide con lo srcIp degli HTTP Logs, e una richiesta
-  con `X-Real-IP: 203.0.113.7` mostra l'IP vero (se mostra 203.0.113.7, Railway non protegge l'etichetta: revert)
+  7.2b. Dal 7.2a (403b629, verificato in produzione il 30/11) il rate limit conta i clienti veri
 - [ ] 66 — Railway costruisce con Railpack, che ignora `nixpacks.toml` (verificato il 30/11: builder Railpack, Custom Start
   Command `uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}` nella dashboard). Python in produzione: senza
   `.python-version`, `runtime.txt` o `RAILPACK_PYTHON_VERSION` Railpack usa 3.13.2, contro 3.11 di venv e CI (da confermare

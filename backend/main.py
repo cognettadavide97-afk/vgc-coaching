@@ -174,8 +174,10 @@ app.add_middleware(
 # inventata. Se una condizione manca non si tocca nulla e il limite conta la
 # connessione: sbagliato per eccesso di prudenza, mai aggirabile con un IP
 # inventato. Che Railway sovrascriva un X-Real-IP mandato dal cliente non è
-# documentato: lo prova in produzione la richiesta finta descritta nel
-# commit, e se la prova fallisce questo filtro si toglie.
+# documentato: verificato in produzione il 2026-11-30, una richiesta con
+# X-Real-IP: 203.0.113.7 è arrivata qui con l'IP vero del mittente. Se un
+# giorno non fosse più così, questo filtro va tolto: un'etichetta inventata
+# conterebbe più della connessione.
 #
 # Sta nel codice e non nel comando di avvio: Railway costruisce con Railpack,
 # che ignora nixpacks.toml, e il comando vive nella dashboard, dove nessun
