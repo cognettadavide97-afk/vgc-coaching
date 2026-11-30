@@ -16,9 +16,6 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 64 — Orari al cliente su due orologi: il sito mostra l'ora del dispositivo, lo storico (`users.py:85-91` → `app.js:251`)
   e le email di conferma e promemoria (`email_service.py:139`, `:179`) l'ora di Roma senza dirlo: da Londra si prenotano
   le 14:00 e si leggono le 15:00. Si risolve con P11; `start_time_iso` è già nella risposta dello storico (`users.py:95`)
-- [ ] 65 — Sessioni da 2 ore: `ora_prenotabile` (`disponibilita_service.py:191`) legge Google solo fino a inizio + 1 h 01
-  (`:127`, `:140`), quindi un impegno che inizia nella seconda ora non ferma la prenotazione. I finti di Google
-  (`conftest.py:204`, `test_disponibilita.py:42`) restituiscono tutto qualunque finestra si chieda: nessun test lo vede
 - [ ] 40 — Misure su Railway per la 48: IP dietro il proxy, repliche (le altre misure nei commit delle voci 58 e 9)
 - [ ] 48 — Rate limit forse unico per tutti dietro il proxy: verificare con la 40, poi FORWARDED_ALLOW_IPS.
   `GET /disponibilita/` non ha limite e legge Google a ogni visita (`routers/disponibilita.py:19-20`)

@@ -123,8 +123,11 @@ def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, l
     nel dubbio non si offre nessun orario.
     """
     adesso = ora_utc_naive()
-    # La seconda ora di una sessione lunga può finire oltre `a`.
-    fine_lettura = a + UN_ORA
+    # Una sessione lunga può iniziare un attimo prima di `a` e finire fino a
+    # 2 ore dopo: prenotazioni e impegni Google si leggono fin lì. Con un'ora
+    # sola, ora_prenotabile (finestra di un minuto) chiedeva a Google fino a
+    # inizio + 1 h 01, e un impegno nella seconda ora non fermava la sessione (voce 65).
+    fine_lettura = a + 2 * UN_ORA
 
     primo_giorno = utc_to_rome(da).date()
     ultimo_giorno = utc_to_rome(a).date()

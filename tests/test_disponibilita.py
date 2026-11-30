@@ -37,9 +37,16 @@ def utc(ora, giorno=MARTEDI):
 
 @pytest.fixture(autouse=True)
 def google(monkeypatch):
-    """Agenda Google vuota, salvo che il test ne decida gli impegni."""
+    """Agenda Google vuota, salvo che il test ne decida gli impegni.
+
+    Come il Google vero, restituisce solo gli impegni che toccano la
+    finestra richiesta (timeMin/timeMax). Un finto che li restituiva tutti,
+    qualunque finestra si chiedesse, ha nascosto la voce 65: il calcolo
+    chiedeva una finestra troppo corta e nessun test poteva accorgersene.
+    """
     impegni = []
-    monkeypatch.setattr(disponibilita_service, "leggi_eventi_calendario", lambda da, a: impegni)
+    monkeypatch.setattr(disponibilita_service, "leggi_eventi_calendario",
+                        lambda da, a: [(i, f) for i, f in impegni if i < a and f > da])
     return impegni
 
 
@@ -148,6 +155,21 @@ def test_un_impegno_che_finisce_quando_l_ora_inizia_non_la_toglie(db, google):
     libere = calcola_disponibilita(db, INIZIO_GIORNO, FINE_GIORNO)
 
     assert libere[1][0] == utc(15)
+
+
+def test_un_impegno_nella_seconda_ora_ferma_la_sessione_lunga_su_un_solo_orario(db, google):
+    """Voce 65: ora_prenotabile chiede a Google una finestra di un minuto,
+    e il calcolo deve allungarla fino alla fine della seconda ora.
+
+    Con la lettura fino a inizio + 1 h 01 l'impegno delle 16:30 restava
+    fuori dalla risposta di Google e la sessione 15-17 si vendeva sopra.
+    """
+    regola(db, 15, 19)
+    google.append((utc(16) + timedelta(minutes=30), utc(17)))
+
+    assert disponibilita_service.ora_prenotabile(db, utc(15), 2) is False
+    # Solo la sessione che lo tocca: la 17-19 resta in vendita.
+    assert disponibilita_service.ora_prenotabile(db, utc(17), 2) is True
 
 
 def test_con_google_irraggiungibile_non_esce_nessun_orario(db, monkeypatch):
