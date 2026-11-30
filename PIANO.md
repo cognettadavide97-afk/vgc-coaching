@@ -17,8 +17,12 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   e le email di conferma e promemoria (`email_service.py:139`, `:179`) l'ora di Roma senza dirlo: da Londra si prenotano
   le 14:00 e si leggono le 15:00. Si risolve con P11; `start_time_iso` è già nella risposta dello storico (`users.py:95`)
 - [ ] 48 — `GET /disponibilita/` non ha rate limit e legge Google a ogni visita (`routers/disponibilita.py:19-20`): pezzo
-  7.2b. La fiducia nel proxy è nel 7.2a; da verificare in produzione ripetendo la misura `?misura=pc|telefono`: l'IP
-  dei Deploy Logs deve coincidere con lo srcIp degli HTTP Logs
+  7.2b. La fiducia nel proxy è in `main.py` (7.2a); da verificare in produzione: `/disponibilita` reindirizza a
+  `https://`, e ripetendo la misura `?misura=pc|telefono` l'IP dei Deploy Logs coincide con lo srcIp degli HTTP Logs
+- [ ] 66 — Railway costruisce con Railpack, che ignora `nixpacks.toml` (verificato il 30/11: builder Railpack, Custom Start
+  Command `uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}` nella dashboard). Python in produzione: senza
+  `.python-version`, `runtime.txt` o `RAILPACK_PYTHON_VERSION` Railpack usa 3.13.2, contro 3.11 di venv e CI (da confermare
+  dai Build Logs). Falsi su questo `CLAUDE.md:12`, `tests.yml:25-27`, `requirements-dev.txt:2`; `nixpacks.toml` è un file morto
 - [ ] 61 — Backup su Drive anteriori al deploy del 2026-11-11 (`bbe099b`, SET NAMES): finché restano, il ripristino va fatto
   con `--default-character-set=utf8mb4` o accenti ed emoji tornano corrotti senza errori. Ricontrollo del 15/11 fatto.
   Lunedì 14/12, dopo il backup di domenica 13/12 alle 04:00 UTC (la pulizia dei 30 giorni gira solo con il backup), nella
@@ -31,7 +35,8 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 49 — Input pubblici senza limiti: max_length, a-capo nel nome, token di recensione non ASCII
 - [ ] 14 · R1+R2 — Identità dell'ospite = email pubblica, limite di prenotazioni aggirabile (decisione P3)
 - [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL,
-  Healthcheck Path non configurato (30/11: il traffico passa alla nuova versione appena parte, senza chiedere `/health`)
+  Healthcheck Path non configurato (30/11: il traffico passa alla nuova versione appena parte, senza chiedere `/health`;
+  si imposta dalla dashboard, perché `railway.toml` non è più letto dal 2027-01-01)
   (proxy TCP spento, verificato il 2026-11-12: si accende solo per una misura e si rispegne)
 - [ ] 35 — Scope Google Calendar ridotto a calendar.events (`calendar_service.py:28`, serve riautorizzare). Dal pezzo 4
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)

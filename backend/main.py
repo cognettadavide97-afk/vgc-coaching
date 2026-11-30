@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from backend.rate_limit import limiter
 from backend.scheduler import avvia_scheduler
@@ -150,6 +151,26 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+# Fiducia nel proxy di Railway (voce 48, pezzo 7.2a). Ogni richiesta arriva
+# da un proxy con un IP 100.64.0.x, diverso a ogni richiesta (misurato il
+# 2026-11-30); il cliente vero sta in X-Forwarded-For e lo schema in
+# X-Forwarded-Proto. Uvicorn li legge solo dagli indirizzi di cui si fida, e
+# di default si fida solo di 127.0.0.1: il rate limit contava gli sportelli
+# del proxy, non i clienti. Mai "*": chiunque dichiarerebbe un IP inventato a
+# ogni richiesta e il limite non lo fermerebbe più.
+#
+# Sta qui e non nel comando di avvio (--forwarded-allow-ips): Railway
+# costruisce con Railpack, che ignora nixpacks.toml, e il comando vive nella
+# dashboard, dove nessun test lo vede; railway.toml smette di essere letto il
+# 2027-01-01. Il primo tentativo, in nixpacks.toml (4430d8a), non ha avuto
+# effetto e la suite era verde lo stesso. Il filtro di uvicorn resta attivo
+# ma non fa nulla, perché il proxy non è 127.0.0.1.
+#
+# Registrato dopo SlowAPIMiddleware, quindi più esterno (l'ultimo aggiunto
+# avvolge gli altri): il rate limit calcola la sua chiave in quel middleware
+# e deve trovare l'IP già corretto (tests/test_proxy.py).
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="100.64.0.0/10")
 
 app.include_router(bookings.router)
 app.include_router(users.router)
