@@ -16,9 +16,10 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 64 — Orari al cliente su due orologi: il sito mostra l'ora del dispositivo, lo storico (`users.py:85-91` → `app.js:251`)
   e le email di conferma e promemoria (`email_service.py:139`, `:179`) l'ora di Roma senza dirlo: da Londra si prenotano
   le 14:00 e si leggono le 15:00. Si risolve con P11; `start_time_iso` è già nella risposta dello storico (`users.py:95`)
-- [ ] 40 — Misure su Railway per la 48: IP dietro il proxy, repliche (le altre misure nei commit delle voci 58 e 9)
-- [ ] 48 — Rate limit forse unico per tutti dietro il proxy: verificare con la 40, poi FORWARDED_ALLOW_IPS.
-  `GET /disponibilita/` non ha limite e legge Google a ogni visita (`routers/disponibilita.py:19-20`)
+- [ ] 48 — Rate limit contato sugli sportelli del proxy, non sui clienti (misurato il 30/11): uvicorn vede solo
+  `100.64.0.x`, diverso a ogni richiesta anche dallo stesso dispositivo, quindi un bot ha un contatore per sportello
+  e un cliente può trovarne uno già consumato da altri. Si corregge con FORWARDED_ALLOW_IPS=`100.64.0.0/10`, mai `*`
+  (uvicorn 0.49 accetta la gamma). `GET /disponibilita/` non ha limite e legge Google a ogni visita (`routers/disponibilita.py:19-20`)
 - [ ] 61 — Backup su Drive anteriori al deploy del 2026-11-11 (`bbe099b`, SET NAMES): finché restano, il ripristino va fatto
   con `--default-character-set=utf8mb4` o accenti ed emoji tornano corrotti senza errori. Ricontrollo del 15/11 fatto.
   Lunedì 14/12, dopo il backup di domenica 13/12 alle 04:00 UTC (la pulizia dei 30 giorni gira solo con il backup), nella
@@ -30,7 +31,8 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   e dashboard (`dashboard.py:31` totale, `:43-46` oggi, `:142` servizi, `:149` clienti nuovi e ricorrenti)
 - [ ] 49 — Input pubblici senza limiti: max_length, a-capo nel nome, token di recensione non ASCII
 - [ ] 14 · R1+R2 — Identità dell'ospite = email pubblica, limite di prenotazioni aggirabile (decisione P3)
-- [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL
+- [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL,
+  Healthcheck Path non configurato (30/11: il traffico passa alla nuova versione appena parte, senza chiedere `/health`)
   (proxy TCP spento, verificato il 2026-11-12: si accende solo per una misura e si rispegne)
 - [ ] 35 — Scope Google Calendar ridotto a calendar.events (`calendar_service.py:28`, serve riautorizzare). Dal pezzo 4
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
