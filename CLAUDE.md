@@ -19,12 +19,15 @@ monitor di produzione (`monitor.yml`): si riattiva da Actions → Enable workflo
 ## Orari
 
 Nel database i `DateTime` sono **naive in UTC**. Si converte solo ai bordi, via
-`services/timezone_service.py`: uscita pubblica in UTC esplicito, pannello ed email in ora di Roma.
+`services/timezone_service.py`: uscita pubblica in UTC esplicito (il sito la mostra nell'ora del dispositivo
+del cliente), pannello ed email in ora di Roma; nelle email al cliente, accanto all'ora, l'offset UTC del giorno
+della sessione: "15:00 (UTC+1)" d'inverno, "(UTC+2)" d'estate (P11, da attuare con la voce 64).
 **Non convertire altrove.**
 
 ## NON TOCCARE SENZA CHIEDERE
 
-Le motivazioni sono nell'intervento fra parentesi di `_archivio_audit/PIANO_ANALISI_2026-09.md`: leggerle prima.
+Le motivazioni sono nell'intervento fra parentesi: voci 1-45 in `_archivio_audit/PIANO_ANALISI_2026-09.md`,
+46-54 in `_archivio_audit/ANALISI_2026-11.md`; dalla 55, e per i pezzi (4.4, 4.6c), nel commit. Leggerle prima.
 I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912d2:_archivio_docs/<file>`.
 
 - `routers/admin/clients.py` — il `db.flush()` prima dei due bulk delete; toglierlo rompe la FK
