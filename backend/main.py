@@ -12,6 +12,7 @@ non deve produrre alcun effetto collaterale su database o servizi esterni.
 """
 
 import os
+import ipaddress
 import logging
 from contextlib import asynccontextmanager
 
@@ -32,7 +33,6 @@ from sqlalchemy.orm import Session
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from backend.rate_limit import limiter
 from backend.scheduler import avvia_scheduler
@@ -152,25 +152,77 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-# Fiducia nel proxy di Railway (voce 48, pezzo 7.2a). Ogni richiesta arriva
-# da un proxy con un IP 100.64.0.x, diverso a ogni richiesta (misurato il
-# 2026-11-30); il cliente vero sta in X-Forwarded-For e lo schema in
-# X-Forwarded-Proto. Uvicorn li legge solo dagli indirizzi di cui si fida, e
-# di default si fida solo di 127.0.0.1: il rate limit contava gli sportelli
-# del proxy, non i clienti. Mai "*": chiunque dichiarerebbe un IP inventato a
-# ogni richiesta e il limite non lo fermerebbe più.
+# L'IP del cliente dietro i proxy di Railway (voce 48, pezzo 7.2a).
 #
-# Sta qui e non nel comando di avvio (--forwarded-allow-ips): Railway
-# costruisce con Railpack, che ignora nixpacks.toml, e il comando vive nella
-# dashboard, dove nessun test lo vede; railway.toml smette di essere letto il
-# 2027-01-01. Il primo tentativo, in nixpacks.toml (4430d8a), non ha avuto
-# effetto e la suite era verde lo stesso. Il filtro di uvicorn resta attivo
-# ma non fa nulla, perché il proxy non è 127.0.0.1.
+# Ogni richiesta attraversa due proxy: un server di ingresso (152.233.x.x) e
+# uno sportello interno (100.64.0.x, diverso a ogni richiesta), che è
+# l'indirizzo da cui la connessione arriva qui. Senza questo filtro il rate
+# limit contava gli sportelli, non i clienti: largo con un bot, che si
+# spargeva su più contatori, stretto con un cliente, che poteva trovarne uno
+# già consumato da altri (misure del 2026-11-30).
 #
+# L'IP del cliente si legge da X-Real-IP, l'unica etichetta che Railway
+# documenta per questo (docs.railway.com, Public Networking, "Specs and
+# limits"). Non da X-Forwarded-For: contiene la catena dei proxy, e il suo
+# ultimo indirizzo è il server di ingresso. È l'errore del secondo tentativo,
+# ProxyHeadersMiddleware di uvicorn (b64709d), che vedeva 152.233.x.x.
+#
+# Un'etichetta può scriverla chiunque, quindi le tre condizioni insieme: la
+# connessione arriva dallo sportello (solo Railway può averla scritta), c'è
+# una sola etichetta e contiene un IP valido. Una sola, non l'ultima: se
+# Railway mettesse la sua prima di quella del cliente, l'ultima sarebbe quella
+# inventata. Se una condizione manca non si tocca nulla e il limite conta la
+# connessione: sbagliato per eccesso di prudenza, mai aggirabile con un IP
+# inventato. Che Railway sovrascriva un X-Real-IP mandato dal cliente non è
+# documentato: lo prova in produzione la richiesta finta descritta nel
+# commit, e se la prova fallisce questo filtro si toglie.
+#
+# Sta nel codice e non nel comando di avvio: Railway costruisce con Railpack,
+# che ignora nixpacks.toml, e il comando vive nella dashboard, dove nessun
+# test lo vede (primo tentativo, 4430d8a, senza effetto con la suite verde).
+SPORTELLO_RAILWAY = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _ip_valido(testo: str) -> str | None:
+    """L'IP in forma canonica, o None se il testo non è un IP (elenchi e porte compresi)."""
+    try:
+        return str(ipaddress.ip_address(testo.strip()))
+    except ValueError:
+        return None
+
+
+class ClienteDietroRailway:
+    """Middleware ASGI: dallo sportello di Railway, cliente da X-Real-IP e schema da X-Forwarded-Proto."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        connessione = scope.get("client")
+        # "testclient", il nome della suite, non è un IP: niente sportello.
+        da = _ip_valido(connessione[0]) if connessione else None
+        if scope["type"] == "http" and da and ipaddress.ip_address(da) in SPORTELLO_RAILWAY:
+            etichette = [v.decode("latin-1") for k, v in scope["headers"] if k == b"x-real-ip"]
+            cliente = _ip_valido(etichette[0]) if len(etichette) == 1 else None
+            if cliente:
+                scope["client"] = (cliente, 0)
+            # Lo schema da X-Forwarded-Proto, che Railway documenta come sempre
+            # "https": serve ai reindirizzamenti, che altrimenti puntano a
+            # http. Qui basta l'ultima etichetta, come in b64709d, verificato
+            # in produzione: lo schema non decide nulla di sicuro (il cookie
+            # Secure dipende dal redirect URI, discord_auth.py), l'IP sì.
+            schemi = [v for k, v in scope["headers"] if k == b"x-forwarded-proto"]
+            if schemi and schemi[-1] == b"https":
+                scope["scheme"] = "https"
+        await self.app(scope, receive, send)
+
+
 # Registrato dopo SlowAPIMiddleware, quindi più esterno (l'ultimo aggiunto
 # avvolge gli altri): il rate limit calcola la sua chiave in quel middleware
-# e deve trovare l'IP già corretto (tests/test_proxy.py).
-app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="100.64.0.0/10")
+# e deve trovare l'IP già corretto (tests/test_proxy.py). Modifica lo scope
+# stesso che usa uvicorn, quindi anche il log di accesso mostra il cliente:
+# è da lì che si verifica in produzione.
+app.add_middleware(ClienteDietroRailway)
 
 app.include_router(bookings.router)
 app.include_router(users.router)
