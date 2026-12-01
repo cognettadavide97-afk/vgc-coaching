@@ -21,7 +21,7 @@ monitor di produzione (`monitor.yml`): si riattiva da Actions → Enable workflo
 Nel database i `DateTime` sono **naive in UTC**. Si converte solo ai bordi, via
 `services/timezone_service.py`: uscita pubblica in UTC esplicito (il sito la mostra nell'ora del dispositivo
 del cliente), pannello ed email in ora di Roma; nelle email al cliente, accanto all'ora, l'offset UTC del giorno
-della sessione: "15:00 (UTC+1)" d'inverno, "(UTC+2)" d'estate (P11, da attuare con la voce 64).
+della sessione: "15:00 (UTC+1)" d'inverno, "(UTC+2)" d'estate (P11, `ora_rome_con_offset`).
 **Non convertire altrove.**
 
 ## NON TOCCARE SENZA CHIEDERE

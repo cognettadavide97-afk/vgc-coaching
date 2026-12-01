@@ -7,20 +7,27 @@ quello della prenotazione: se un punto rispondeva con l'orario dello slot,
 lo stava ancora leggendo da lì, e avrebbe smesso di funzionare con la
 rimozione degli slot. Dal 4.6b gli slot non esistono più e quel rischio
 nemmeno; i test restano come copertura degli undici punti.
+
+Dal pezzo 7.3 (P11, voce 64) anche come l'orario arriva al cliente: nelle
+email l'ora italiana con l'offset UTC del giorno della sessione, per il
+coach l'ora italiana e basta.
 """
 
 import csv
 import io
 from datetime import datetime, time, timedelta, timezone
 
+import pytest
+
+import backend.routers.booking as booking_router
 import backend.scheduler as scheduler_module
 from backend.models.availability_rule import AvailabilityRule
 from backend.models.booking import Booking
 from backend.models.users import User
-from backend.services import disponibilita_service
+from backend.services import disponibilita_service, timezone_service
 from backend.services.disponibilita_service import calcola_disponibilita
 from backend.services.timezone_service import ROME_TZ, ora_utc_naive
-from conftest import TestingSessionLocal, admin_headers, iso, studente_cookies
+from conftest import TestingSessionLocal, admin_headers, apri_ore, iso, studente_cookies
 
 # 16/07/2030, martedì d'estate: le 18:00 italiane sono le 16:00 UTC, le 15:00
 # italiane le 13:00 UTC.
@@ -66,6 +73,26 @@ def test_il_limite_di_prenotazioni_attive_guarda_l_orario_della_prenotazione(cli
 
     assert res.status_code == 400, res.text
     assert res.json()["detail"] == "troppe_prenotazioni_attive"
+
+
+def test_la_conferma_al_cliente_porta_l_offset_e_quella_al_coach_no(client, db, monkeypatch):
+    """P11: il server non sa in che fuso sta il cliente, quindi gli scrive
+    l'ora italiana dichiarandone l'offset; il coach legge l'ora italiana."""
+    al_cliente, al_coach = [], []
+    monkeypatch.setattr(booking_router, "invia_conferma_cliente", lambda **kw: al_cliente.append(kw))
+    monkeypatch.setattr(booking_router, "invia_notifica_admin", lambda **kw: al_coach.append(kw))
+    inizio = datetime(2031, 1, 14, 14, 0)   # martedì d'inverno: le 15:00 italiane
+    apri_ore(db, inizio)
+    utente = utente_db(db)
+
+    res = client.post("/bookings/", json={
+        "user_id": utente.id, "email": utente.email, "start_time": iso(inizio),
+        "duration_hours": 1, "service_type": "vod_review"
+    })
+
+    assert res.status_code == 200, res.text
+    assert al_cliente[0]["ora_slot"] == "15:00 (UTC+1)"
+    assert al_coach[0]["ora_slot"] == "15:00"
 
 
 def test_la_cancellazione_del_cliente_guarda_l_orario_della_prenotazione(client, db):
@@ -155,18 +182,23 @@ def test_lo_storico_dello_studente_mostra_l_orario_della_prenotazione(client, db
 # ─── job: promemoria e recensioni ─────────────────────────────
 
 def test_il_promemoria_parte_secondo_l_orario_della_prenotazione(db, monkeypatch):
+    """L'offset nell'email è quello del giorno della sessione, non di oggi (P11).
+
+    Il promemoria parte sabato 29/03/2031 alle 21:00 italiane, ancora ora
+    solare (UTC+1), per la sessione di domenica 30/03 alle 15:00, già ora
+    legale (UTC+2): l'ora legale 2031 inizia quella notte.
+    """
     monkeypatch.setattr(scheduler_module, "SessionLocal", TestingSessionLocal)
-    inviati = []
+    inviati, al_coach = [], []
     monkeypatch.setattr(scheduler_module, "invia_promemoria_cliente", lambda **kw: inviati.append(kw) or True)
-    monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: None)
-    adesso = ora_utc_naive().replace(second=0, microsecond=0)
-    # Sessione fra 2 ore, dentro le 24 del promemoria.
-    inizio = adesso + timedelta(hours=2)
-    prenotazione_alle(db, utente_db(db), inizio)
+    monkeypatch.setattr(scheduler_module, "invia_promemoria_discord", lambda **kw: al_coach.append(kw))
+    monkeypatch.setattr(scheduler_module, "ora_utc_naive", lambda: datetime(2031, 3, 29, 20, 0))
+    # Sessione fra 17 ore, dentro le 24 del promemoria.
+    prenotazione_alle(db, utente_db(db), datetime(2031, 3, 30, 13, 0))
 
     assert scheduler_module.controlla_e_invia_promemoria() == 1
-    ora_roma = inizio.replace(tzinfo=timezone.utc).astimezone(ROME_TZ)
-    assert inviati[0]["ora_slot"] == ora_roma.strftime("%H:%M")
+    assert inviati[0]["ora_slot"] == "15:00 (UTC+2)"
+    assert al_coach[0]["ora_slot"] == "15:00"
 
 
 def test_la_richiesta_di_recensione_parte_secondo_l_orario_della_prenotazione(db, monkeypatch):
@@ -179,6 +211,16 @@ def test_la_richiesta_di_recensione_parte_secondo_l_orario_della_prenotazione(db
 
     assert scheduler_module.controlla_e_invia_richieste_recensione() == 1
     assert len(inviate) == 1
+
+
+# ─── l'ora al cliente (P11, pezzo 7.3) ────────────────────────
+
+@pytest.mark.parametrize("inizio, attesa", [
+    (datetime(2031, 1, 14, 14, 0), "15:00 (UTC+1)"),   # inverno, ora solare
+    (datetime(2030, 7, 16, 13, 0), "15:00 (UTC+2)"),   # estate, ora legale
+])
+def test_l_ora_al_cliente_e_italiana_con_l_offset_del_giorno(inizio, attesa):
+    assert timezone_service.ora_rome_con_offset(inizio) == attesa
 
 
 # ─── calcolo della disponibilità (4.2) ────────────────────────

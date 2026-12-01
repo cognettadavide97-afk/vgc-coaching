@@ -5,7 +5,7 @@ Convenzione del progetto: nel database gli orari sono sempre UTC *naive*
 presentazione e avviene solo al momento di mostrare un valore all'utente,
 mai nella logica di business.
 
-Centralizzare qui queste quattro operazioni evita che la stessa conversione
+Centralizzare qui queste operazioni evita che la stessa conversione
 venga reimplementata — e sbagliata in modo diverso — in ogni punto d'uso.
 """
 
@@ -40,6 +40,22 @@ def formatta_data_ora_rome(dt: datetime) -> tuple[str, str]:
     """
     dt_rome = utc_to_rome(dt)
     return dt_rome.strftime("%d/%m/%Y"), dt_rome.strftime("%H:%M")
+
+
+def ora_rome_con_offset(dt: datetime) -> str:
+    """L'ora di Roma con l'offset UTC del suo giorno: "15:00 (UTC+1)".
+
+    Per le email al cliente (P11, voce 64). Il sito mostra gli orari nel
+    fuso del dispositivo, che il browser conosce e il server no: l'email
+    allora scrive l'ora italiana e dichiara quale sia, così chi sta altrove
+    può confrontarla. L'offset è quello della data passata, non di oggi: un
+    promemoria mandato d'inverno per una sessione dopo il cambio dell'ora
+    deve dire UTC+2. Il coach legge l'ora italiana senza offset.
+    """
+    dt_rome = utc_to_rome(dt)
+    # L'Italia ha solo offset di ore intere, +1 e +2: niente minuti.
+    ore = int(dt_rome.utcoffset().total_seconds() // 3600)
+    return f"{dt_rome:%H:%M} (UTC{ore:+d})"
 
 
 def ora_utc_naive() -> datetime:

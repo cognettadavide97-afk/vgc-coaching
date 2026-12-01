@@ -30,7 +30,7 @@ from backend.database import SessionLocal, engine
 from backend.models.booking import Booking
 from backend.services.email_service import invia_promemoria_cliente, invia_richiesta_recensione, verifica_credenziali_gmail
 from backend.services.discord_service import invia_promemoria_discord, invia_alert_sistema
-from backend.services.timezone_service import utc_to_rome, ora_utc_naive
+from backend.services.timezone_service import utc_to_rome, ora_utc_naive, ora_rome_con_offset
 from backend.services.calendar_service import verifica_credenziali_calendario
 from backend.services.retention_service import anonimizza_clienti_inattivi, RETENTION_MONTHS
 from backend.services.backup_service import esegui_backup_database, verifica_credenziali_drive
@@ -140,7 +140,7 @@ def controlla_e_invia_promemoria():
                 email_cliente=user.email,
                 nome_cliente=user.nome,
                 data_slot=data_slot,
-                ora_slot=ora_slot,
+                ora_slot=ora_rome_con_offset(prenotazione.start_time),  # con l'offset (P11)
                 durata=prenotazione.duration_hours,
                 riferimento=f"prenotazione {prenotazione.id}"
             )

@@ -28,7 +28,7 @@ from backend.models.review import Review
 from backend.schemas.booking import BookingCreate, BookingResponse, BookingResponseStudente
 from backend.schemas.review import ReviewCreate, ReviewResponse, ReviewPubblica
 from backend.services.email_service import invia_conferma_cliente, invia_notifica_admin
-from backend.services.timezone_service import utc_to_rome, ora_utc_naive
+from backend.services.timezone_service import utc_to_rome, ora_utc_naive, ora_rome_con_offset
 from backend.services.calendar_service import CalendarioNonRaggiungibile, crea_evento_calendario, elimina_evento_calendario
 from backend.services.disponibilita_service import ora_prenotabile
 from backend.services.discord_service import invia_alert_sistema, invia_notifica_discord
@@ -231,7 +231,7 @@ def create_booking(
         email_cliente=user.email,
         nome_cliente=user.nome,
         data_slot=data_slot,
-        ora_slot=ora_slot,
+        ora_slot=ora_rome_con_offset(inizio),  # al cliente con l'offset (P11)
         durata=booking.duration_hours,
         prezzo=price,
         riferimento=f"prenotazione {db_booking.id}"
