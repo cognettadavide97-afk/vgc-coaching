@@ -175,8 +175,11 @@ def test_lo_storico_dello_studente_mostra_l_orario_della_prenotazione(client, db
 
     assert res.status_code == 200, res.text
     voce = res.json()[0]
-    assert voce["ora"] == "18:00"
     assert voce["start_time_iso"] == "2030-07-16T16:00:00+00:00"
+    # Solo UTC esplicito, come le ore pubbliche (P11, voce 64): data e ora
+    # già convertite in ora di Roma finivano nello storico al posto
+    # dell'ora del cliente.
+    assert "data" not in voce and "ora" not in voce
 
 
 # ─── job: promemoria e recensioni ─────────────────────────────

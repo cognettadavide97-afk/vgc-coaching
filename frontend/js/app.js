@@ -248,7 +248,7 @@ function renderBookingHistory(prenotazioni) {
                 const cancellabile = p.stato === 'confirmed' && new Date(p.start_time_iso).getTime() > ora;
                 return `
                 <li>
-                    ${getServiceLabel(p.servizio)} — ${p.data} ${t('at_time_connector')} ${p.ora}
+                    ${getServiceLabel(p.servizio)} — ${formatDate(p.start_time_iso)} ${t('at_time_connector')} ${formatTime(p.start_time_iso)} (${formatOffset(p.start_time_iso)})
                     <span class="storico-stato storico-stato-${p.stato}">${getStatusLabel(p.stato)}</span>
                     ${cancellabile ? `
                         <button class="link-btn storico-cancella" onclick="cancellaPrenotazione(${p.id})">
@@ -329,6 +329,22 @@ function formatTime(isoString) {
         hour: '2-digit',
         minute: '2-digit'
     });
+}
+
+// L'offset UTC del dispositivo in quella data: "UTC+1", "UTC-5", "UTC+5:30".
+// Sta accanto all'ora nel riepilogo e nello storico (P11, voce 64): le email
+// scrivono l'ora italiana con il suo offset, "15:00 (UTC+1)", e con l'offset
+// anche qui il cliente riconosce in "14:00 (UTC+0)" lo stesso istante. Si
+// calcola sulla data della sessione e non su oggi, perché l'ora legale
+// cambia in date diverse da un paese all'altro.
+function formatOffset(isoString) {
+    // getTimezoneOffset dà i minuti da aggiungere all'ora locale per avere
+    // l'UTC, cioè l'offset con il segno opposto: -60 a Roma d'inverno.
+    const minuti = -new Date(isoString).getTimezoneOffset();
+    const segno = minuti < 0 ? '-' : '+';
+    const ore = Math.floor(Math.abs(minuti) / 60);
+    const resto = Math.abs(minuti) % 60;
+    return `UTC${segno}${ore}${resto ? ':' + String(resto).padStart(2, '0') : ''}`;
 }
 
 // Naviga tra gli step
@@ -502,7 +518,7 @@ function aggiornaRiepilogo() {
     const email = document.getElementById('email').value.trim();
 
     document.getElementById('summary-slot').textContent =
-        `${formatDate(state.selectedStart)} ${t('at_time_connector')} ${formatTime(state.selectedStart)}`;
+        `${formatDate(state.selectedStart)} ${t('at_time_connector')} ${formatTime(state.selectedStart)} (${formatOffset(state.selectedStart)})`;
     document.getElementById('summary-service').textContent = getServiceLabel(state.selectedService);
     document.getElementById('summary-duration').textContent =
         `${state.selectedHours} ${state.selectedHours > 1 ? t('unit_hours') : t('unit_hour')}`;

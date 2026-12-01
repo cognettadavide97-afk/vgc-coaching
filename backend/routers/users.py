@@ -18,7 +18,6 @@ from backend.models.package import Package
 from backend.schemas.users import UserCreate, UserResponse, UserIdResponse
 from backend.routers.admin import get_admin
 from backend.services.auth_service import verifica_token_studente
-from backend.services.timezone_service import formatta_data_ora_rome
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.rate_limit import limiter
 from typing import List, Optional
@@ -79,19 +78,18 @@ def get_prenotazioni_studente(
     ).order_by(Booking.start_time.desc()).all()
 
     # Risposta costruita a mano invece che con un response_model: espone
-    # solo i campi utili al frontend, già formattati.
+    # solo i campi utili al frontend.
     risultato = []
     for p in prenotazioni:
-        data, ora = formatta_data_ora_rome(p.start_time)
         risultato.append({
             "id": p.id,
             "servizio": p.service_type,
             "stato": p.status,
-            "data": data,
-            "ora": ora,
             "durata_ore": p.duration_hours,
-            # Offset UTC esplicito: consente al frontend di stabilire se la
-            # sessione è passata senza reinterpretare le stringhe formattate.
+            # L'orario solo in UTC con l'offset esplicito, come in GET
+            # /disponibilita/: il sito lo mostra nell'ora del dispositivo del
+            # cliente (P11). Niente data e ora già convertite in ora di Roma:
+            # fino al pezzo 7.3b lo storico mostrava quelle (voce 64).
             "start_time_iso": p.start_time.replace(tzinfo=timezone.utc).isoformat()
         })
     return risultato

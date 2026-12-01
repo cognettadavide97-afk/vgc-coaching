@@ -14,9 +14,8 @@ from backend.models.users import User
 from backend.models.booking import Booking
 from conftest import studente_cookies
 
-# Istante fisso invece di "adesso": le asserzioni sulla data formattata
-# devono valere sempre, non solo il giorno in cui girano i test.
-# 14:30 UTC di gennaio = 15:30 a Roma (CET, UTC+1).
+# Istante fisso invece di "adesso": le asserzioni sull'orario devono valere
+# sempre, non solo il giorno in cui girano i test.
 GENNAIO = datetime(2026, 1, 15, 14, 30, tzinfo=timezone.utc).replace(tzinfo=None)
 
 
@@ -117,7 +116,7 @@ def test_prenotazioni_ordinate_dalla_piu_recente(client, db):
 
     dati = risposta.json()
     assert len(dati) == 3
-    assert [p["data"] for p in dati] == ["22/01/2026", "15/01/2026", "08/01/2026"]
+    assert [p["start_time_iso"][:10] for p in dati] == ["2026-01-22", "2026-01-15", "2026-01-08"]
 
 
 def test_prenotazione_esposta_con_i_campi_attesi(client, db):
@@ -139,22 +138,25 @@ def test_prenotazione_esposta_con_i_campi_attesi(client, db):
         "id": prenotazione.id,
         "servizio": "bo3_sparring",
         "stato": "confirmed",
-        # 14:30 UTC in gennaio = 15:30 a Roma (CET, UTC+1).
-        "data": "15/01/2026",
-        "ora": "15:30",
         "durata_ore": 2,
-        # L'offset esplicito è ciò che permette al frontend di stabilire se
-        # la sessione è passata senza reinterpretare le stringhe formattate:
-        # senza "+00:00" il browser leggerebbe l'orario come locale.
+        # L'unico orario, in UTC con l'offset esplicito: il sito lo mostra
+        # nell'ora del dispositivo del cliente (P11, voce 64) e ci stabilisce
+        # se la sessione è passata. Senza "+00:00" il browser lo leggerebbe
+        # come ora locale.
         "start_time_iso": "2026-01-15T14:30:00+00:00",
     }
     # Le note riservate al coach non devono comparire nella risposta.
     assert "note_admin" not in voce
 
 
-def test_ora_legale_convertita_con_offset_estivo(client, db):
-    """L'Italia alterna CET e CEST: a luglio lo stesso orario UTC va
-    mostrato con due ore di scarto, non una."""
+def test_d_estate_lo_storico_resta_in_utc(client, db):
+    """L'ora legale la applica il browser, non il server (P11, voce 64).
+
+    Fino al pezzo 7.3b lo storico convertiva in ora di Roma, e questo test
+    controllava che a luglio lo scarto fosse di due ore. Oggi l'ora legale
+    che conta è quella del paese del cliente, che conosce solo il suo
+    dispositivo: il server manda l'UTC anche d'estate.
+    """
     utente = crea_studente(db)
     luglio = datetime(2026, 7, 15, 14, 30, tzinfo=timezone.utc).replace(tzinfo=None)
     crea_prenotazione(db, utente, luglio)
@@ -164,6 +166,4 @@ def test_ora_legale_convertita_con_offset_estivo(client, db):
         cookies=studente_cookies(utente.id, utente.email)
     )
 
-    voce = risposta.json()[0]
-    assert voce["ora"] == "16:30"   # CEST, UTC+2
-    assert voce["start_time_iso"] == "2026-07-15T14:30:00+00:00"
+    assert risposta.json()[0]["start_time_iso"] == "2026-07-15T14:30:00+00:00"

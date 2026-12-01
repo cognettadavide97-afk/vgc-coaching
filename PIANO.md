@@ -9,13 +9,8 @@ Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 - P4 — `/docs`, `/redoc` e `/openapi.json` restano pubblici? (21, con la 31)
 - P6a — `User.telefono`: campo nel form pubblico o migrazione che lo rimuove (36)
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
-- P11 = B (30/11) — Orari mostrati al cliente: il sito nell'ora del suo dispositivo, storico compreso; pannello ed email
-  al coach in ora di Roma; email al cliente in ora di Roma con l'offset UTC del giorno della sessione, "15:00 (UTC+1)" (64)
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 64 — Lo storico del cliente (`users.py:85-91` → `app.js:251`) mostra l'ora di Roma senza dirlo, il sito quella del
-  dispositivo: da Londra si prenotano le 14:00 e si leggono le 15:00. Pezzo 7.3b, con l'offset nel riepilogo e nello
-  storico; `start_time_iso` è già nella risposta (`users.py:95`). Le email al cliente portano l'offset dal 7.3a
 - [ ] 61 — Backup su Drive anteriori al deploy del 2026-11-11 (`bbe099b`, SET NAMES): finché restano, il ripristino va fatto
   con `--default-character-set=utf8mb4` o accenti ed emoji tornano corrotti senza errori. Ricontrollo del 15/11 fatto.
   Lunedì 14/12, dopo il backup di domenica 13/12 alle 04:00 UTC (la pulizia dei 30 giorni gira solo con il backup), nella
@@ -35,13 +30,13 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:149-150` (uno al giorno: è settimanale),
-  `calendar_service.py:111-113` contro `clients.py:117-119`, `models/users.py:14-16` contro `users.py:107-121`,
-  `{used}` che riceve le sessioni residue (`app.js:484`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
+  `calendar_service.py:111-113` contro `clients.py:117-119`, `models/users.py:14-16` contro `users.py:105-119`,
+  `{used}` che riceve le sessioni residue (`app.js:500`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:23` e `test_percorsi_critici_ingresso.py:36`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test
 - [ ] 18 · R12 — Percorsi relativi: il sito non parte se avviato fuori dalla radice
 - [ ] 21 — /docs, /redoc e /openapi.json pubblici (decisione P4)
-- [ ] 31 · C1b — GET /users/ non è chiamato da nessuna pagina (`users.py:58-60`): si fa con la 21
+- [ ] 31 · C1b — GET /users/ non è chiamato da nessuna pagina (`users.py:57-59`): si fa con la 21
 - [ ] 36 · C1d — telefono e attiva: completare o rimuovere (decisioni P6a, P6b)
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
 - [ ] 47 — Riavvio del server a cavallo dell'orario di uno dei 3 job a orario fisso (`scheduler.py:429-463`): l'esecuzione
