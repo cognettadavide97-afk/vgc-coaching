@@ -7,17 +7,29 @@ vecchie nella cache dei browser, è sparita nel pezzo 4.6b.
 """
 
 from datetime import timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from backend.database import get_db
+from backend.rate_limit import limiter
 from backend.services.calendar_service import CalendarioNonRaggiungibile
 from backend.services.disponibilita_service import disponibilita_pubblica
 
 router = APIRouter(prefix="/disponibilita", tags=["Disponibilità"])
 
 
+# Ogni chiamata legge il calendario Google. Senza limite, uno script che la
+# ripete farebbe superare le letture che Google concede: da lì il 503 qui
+# sotto arriverebbe a tutti, e con lui le prenotazioni, che riverificano
+# l'orario su Google (voce 48, pezzo 7.2b). 30 e non 5 come negli altri
+# endpoint pubblici: un visitatore ne fa una all'apertura e una dopo una
+# cancellazione o un orario preso da altri, e dietro lo stesso IP di un
+# operatore mobile possono esserci più clienti. Il contatore vive nella
+# memoria del processo: con più processi (--workers, o WEB_CONCURRENCY che
+# uvicorn legge dall'ambiente) ognuno avrebbe il suo, e il limite si
+# moltiplicherebbe.
 @router.get("/")
-def get_disponibilita(db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def get_disponibilita(request: Request, db: Session = Depends(get_db)):
     """Inizi prenotabili per durata: {"1": [...], "2": [...]}, ordinati.
 
     Pubblico: serve al form di prenotazione, che non richiede login. Gli

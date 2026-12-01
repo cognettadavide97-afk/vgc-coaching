@@ -8,17 +8,23 @@ Google in intervalli ha i suoi test in test_percorsi_critici_trasformazione.py.
 
 Le date sono fisse e lontane nel futuro, così "adesso" non le tocca: il
 16/07/2030 è un martedì, d'estate, quindi le 15:00 italiane sono le 13:00 UTC.
+
+In fondo, il limite di richieste dell'endpoint pubblico GET /disponibilita/
+(pezzo 7.2b, voce 48).
 """
 
 from datetime import date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import event
+from starlette.testclient import TestClient
 
+from backend.main import app
 from backend.models.availability_exception import AvailabilityException
 from backend.models.availability_rule import AvailabilityRule
 from backend.models.booking import Booking
 from backend.models.users import User
+from backend.rate_limit import limiter
 from backend.services import disponibilita_service
 from backend.services.calendar_service import CalendarioNonRaggiungibile
 from backend.services.disponibilita_service import calcola_disponibilita
@@ -248,3 +254,30 @@ def test_il_calcolo_non_scrive_nel_database(db):
         event.remove(TEST_ENGINE, "before_cursor_execute", registra)
 
     assert scritture == []
+
+
+def test_oltre_30_richieste_al_minuto_un_cliente_riceve_429_e_gli_altri_no():
+    """Ogni GET /disponibilita/ legge il calendario Google (pezzo 7.2b, voce 48).
+
+    Due clienti arrivano dallo stesso sportello di Railway, come in
+    produzione, e si distinguono solo per X-Real-IP (pezzo 7.2a). Il secondo
+    deve passare mentre il primo è bloccato: con un contatore unico per tutti
+    il limite diventerebbe un'arma, perché uno script bloccherebbe ogni
+    visitatore vero.
+
+    Il limiter è spento per tutta la suite (conftest.py): si accende solo qui,
+    e alla fine si azzera, perché i conteggi non passino ad altri test.
+    """
+    dallo_sportello = TestClient(app, client=("100.64.0.8", 50000))
+    cliente = {"X-Real-IP": "198.51.100.1"}
+    altro_cliente = {"X-Real-IP": "198.51.100.2"}
+
+    limiter.enabled = True
+    try:
+        for _ in range(30):
+            assert dallo_sportello.get("/disponibilita/", headers=cliente).status_code == 200
+        assert dallo_sportello.get("/disponibilita/", headers=cliente).status_code == 429
+        assert dallo_sportello.get("/disponibilita/", headers=altro_cliente).status_code == 200
+    finally:
+        limiter.reset()
+        limiter.enabled = False
