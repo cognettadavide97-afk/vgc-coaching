@@ -22,9 +22,11 @@ jobs:
       - name: Imposta Python
         uses: actions/setup-python@v6
         with:
-          # Stessa versione dichiarata in nixpacks.toml (l'ambiente di
-          # produzione reale su Railway) — la CI deve testare contro la
-          # stessa versione che gira davvero, non un'altra a caso.
+          # Stessa versione dichiarata in .python-version, il file da cui
+          # Railpack sceglie il Python della produzione su Railway — la CI
+          # deve testare contro la stessa versione che gira davvero, non
+          # un'altra a caso. Senza quel file Railpack usa la sua (3.13 fino
+          # al 2026-12-01, voce 66): cambiando versione, si cambiano insieme.
           python-version: "3.11"
 
       - name: Installa le dipendenze

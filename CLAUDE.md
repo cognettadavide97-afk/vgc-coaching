@@ -9,7 +9,7 @@
 
 Sempre dalla radice del repository, **sempre tramite il venv**: il `python` di sistema è 3.14 e non ha le
 dipendenze (`pytest` nudo fallisce con `ModuleNotFoundError: sqlalchemy`). Il venv è **Python 3.11.9**, la
-stessa minor che `nixpacks.toml` fissa per il deploy su Railway. Nessun build: il frontend non ha bundler;
+stessa minor che `.python-version` fissa per il deploy su Railway. Nessun build: il frontend non ha bundler;
 le migrazioni girano da sole all'avvio.
 
 **Ogni push su `master` va in produzione su Railway, se i test della CI passano** ("Wait for CI" attivo dal 2026-11-11; deployment verificati su GitHub il 2026-11-09): prima

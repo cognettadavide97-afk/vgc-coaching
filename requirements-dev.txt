@@ -1,5 +1,5 @@
 # Dipendenze SOLO per sviluppo/test — non servono per far girare l'app in
-# produzione (Railway installa solo requirements.txt, vedi nixpacks.toml),
+# produzione (Railpack, il builder di Railway, installa solo requirements.txt),
 # quindi restano separate per non appesantire il deploy con pacchetti che
 # il server non userà mai.
 -r requirements.txt
