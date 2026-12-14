@@ -188,7 +188,7 @@ const TRANSLATIONS = {
         privacy_security_h: 'Security measures',
         privacy_security_p: "Access to the coach's admin panel is protected by a password (stored as a cryptographic hash, never in plain text) and by a limit on login attempts to prevent automated attacks. Data is transmitted over an encrypted (HTTPS) connection.",
         privacy_minors_h: 'Minors',
-        privacy_minors_p: 'This service is open to players of all ages. If you are under 14, please have a parent or legal guardian book on your behalf, from their own Discord account, and provide consent for the processing of your data, as required by Italian law implementing the GDPR.',
+        privacy_minors_p: 'This service is open to players of all ages. If you are under 14, you can book with your own Discord account, but only after a parent or legal guardian has given their consent to the booking and to the processing of your data, as required by Italian law implementing the GDPR. If you are not yet old enough to have a Discord account, the booking must be made by your parent, from their own account.',
         privacy_changes_h: 'Changes to this policy',
         privacy_changes_p: 'This page may be updated from time to time to reflect changes to the service or to data protection requirements. The date at the top of the page shows the last update.',
 
@@ -353,7 +353,7 @@ const TRANSLATIONS = {
         privacy_security_h: 'Misure di sicurezza',
         privacy_security_p: 'L\'accesso al pannello admin del coach è protetto da una password (salvata come hash crittografico, mai in chiaro) e da un limite ai tentativi di accesso per prevenire attacchi automatizzati. I dati vengono trasmessi tramite connessione cifrata (HTTPS).',
         privacy_minors_h: 'Minori',
-        privacy_minors_p: 'Questo servizio è aperto a giocatori di ogni età. Se hai meno di 14 anni, chiedi a un genitore o tutore legale di effettuare la prenotazione per te, dal proprio account Discord, e di fornire il consenso al trattamento dei tuoi dati, come richiesto dalla normativa italiana di attuazione del GDPR.',
+        privacy_minors_p: 'Questo servizio è aperto a giocatori di ogni età. Se hai meno di 14 anni puoi prenotare con il tuo account Discord, ma solo dopo che un genitore o tutore legale ha dato il suo consenso alla prenotazione e al trattamento dei tuoi dati, come richiesto dalla normativa italiana di attuazione del GDPR. Se non hai ancora l\'età minima per avere un account Discord, la prenotazione va fatta dal genitore, dal suo account.',
         privacy_changes_h: 'Modifiche a questa informativa',
         privacy_changes_p: 'Questa pagina può essere aggiornata periodicamente per riflettere cambiamenti nel servizio o negli obblighi in materia di protezione dei dati. La data in alto alla pagina indica l\'ultimo aggiornamento.',
 
