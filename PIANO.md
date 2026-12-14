@@ -11,11 +11,6 @@ Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 61 — Backup su Drive anteriori al deploy del 2026-11-11 (`bbe099b`, SET NAMES): finché restano, il ripristino va fatto
-  con `--default-character-set=utf8mb4` o accenti ed emoji tornano corrotti senza errori. Ricontrollo del 15/11 fatto.
-  Lunedì 14/12, dopo il backup di domenica 13/12 alle 04:00 UTC (la pulizia dei 30 giorni gira solo con il backup), nella
-  cartella su Drive dell'altro account: nessun file anteriore al 13/11 e `SET NAMES utf8mb4;` alla riga 4 in tutti, e la
-  voce si chiude. Se il backup del 13/12 è saltato (47), il ricontrollo slitta al 21/12
 - [ ] 20 · R14 — Due formati di data e due fusi orari nel pannello: note (`admin.js:681`) e pacchetti (`:817`) in UTC
   grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
 - [ ] 62 — Prenotazioni cancellate contate come le altre: colonna "Sessioni" della lista clienti (`clients.py:49-55`)
