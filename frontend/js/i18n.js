@@ -92,9 +92,10 @@ const TRANSLATIONS = {
         packages_check_failed: "We couldn't check your packages: if you have one, reload the page before confirming.",
         bookings_load_failed: "Your bookings couldn't be loaded: please reload the page.",
         // Errori dal server: la chiave è errore_ + il codice che il server
-        // manda nel detail (decisione P10, pezzo 6.2). Solo i codici del
-        // server hanno questo prefisso; tests/test_codici_errore.py controlla
-        // che ognuno sia tradotto in entrambe le lingue.
+        // manda nel detail (decisione P10, pezzo 6.2), o nel ?discord_error=
+        // del ritorno dal login (pezzo 8.1). Solo i codici del server hanno
+        // questo prefisso; tests/test_codici_errore.py controlla che ognuno
+        // sia tradotto in entrambe le lingue.
         errore_orario_passato: 'That time has already started: please choose another one.',
         errore_orario_non_disponibile: 'That time is no longer available: please choose another one.',
         errore_troppe_prenotazioni_attive: 'You already have the maximum number of active bookings: cancel one, or wait until a session is over.',
@@ -113,6 +114,8 @@ const TRANSLATIONS = {
         errore_email_non_corrisponde: "The email doesn't match your details: please check it and try again.",
         errore_link_non_valido: 'This link is not valid: please open the full link from the email you received.',
         errore_recensione_gia_lasciata: "You've already left a review for this session: thank you!",
+        errore_discord_senza_email: 'Your Discord account has no email address: add one in Discord (User Settings → My Account), verify it, then log in again.',
+        errore_discord_email_non_verificata: "The email on your Discord account isn't verified yet: verify it from the message Discord sent you (or from User Settings → My Account), then log in again.",
         at_time_connector: 'at',
         unit_hour: 'hour',
         unit_hours: 'hours',
@@ -277,6 +280,8 @@ const TRANSLATIONS = {
         errore_email_non_corrisponde: "L'email non corrisponde ai tuoi dati: controllala e riprova.",
         errore_link_non_valido: "Questo link non è valido: apri quello completo dell'email che hai ricevuto.",
         errore_recensione_gia_lasciata: 'Hai già lasciato una recensione per questa sessione: grazie!',
+        errore_discord_senza_email: "Il tuo account Discord non ha un indirizzo email: aggiungilo su Discord (Impostazioni utente → Il mio account), verificalo e poi accedi di nuovo.",
+        errore_discord_email_non_verificata: "L'email del tuo account Discord non è ancora verificata: verificala dal messaggio che ti ha mandato Discord (o da Impostazioni utente → Il mio account), poi accedi di nuovo.",
         at_time_connector: 'alle',
         unit_hour: 'ora',
         unit_hours: 'ore',

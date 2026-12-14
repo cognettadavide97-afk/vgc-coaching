@@ -123,14 +123,95 @@ def test_callback_con_email_non_verificata_non_si_collega_a_utente_esistente(cli
 
     res = client.get(f"/auth/discord/callback?code=abc&state={state}", follow_redirects=False)
 
-    # Login rifiutato (stesso pattern degli altri casi invalidi in questo
-    # file): non si collega alla vittima (furto di identità) e non si può
-    # nemmeno creare un secondo utente con la stessa email (colonna UNIQUE).
-    assert res.headers["location"] == "/?discord_error=1"
+    # Login rifiutato: non si collega alla vittima (furto di identità) e non
+    # si può nemmeno creare un secondo utente con la stessa email (colonna
+    # UNIQUE). Dal pezzo 8.1 il redirect dice il motivo, perché il vero
+    # titolare di un'email non verificata può rimediare da solo.
+    assert res.headers["location"] == "/?discord_error=discord_email_non_verificata"
 
     db.refresh(vittima)
     assert vittima.discord_id is None
     assert db.query(User).count() == 1
+
+
+def test_callback_con_email_non_verificata_non_crea_un_utente_nuovo(client, db, monkeypatch):
+    """Pezzo 8.1: la verifica vale anche quando l'email non è nel database.
+
+    Prima il controllo stava solo nel ramo "email già presente": un account
+    Discord con l'email di un altro, mai dimostrata sua, diventava un cliente
+    con quell'email. Le conferme di prenotazione sarebbero arrivate alla
+    casella altrui, e al primo login del vero titolare la riga (e lo storico
+    dell'attaccante) sarebbe passata a lui.
+    """
+    finge_scambio_discord(
+        monkeypatch, discord_id="666-attaccante",
+        email="altrui@example.com", username="attaccante", verified=False
+    )
+    login_res = client.get("/auth/discord/login", follow_redirects=False)
+    state = stato_da_redirect(login_res.headers["location"])
+
+    res = client.get(f"/auth/discord/callback?code=abc&state={state}", follow_redirects=False)
+
+    assert res.headers["location"] == "/?discord_error=discord_email_non_verificata"
+    assert "student_token" not in res.cookies
+    assert db.query(User).count() == 0
+
+
+def test_callback_senza_email_dice_il_motivo(client, db, monkeypatch):
+    # Un account Discord registrato col solo telefono non ha email: il
+    # login è rifiutato come prima, ma con un codice che il sito traduce in
+    # "aggiungi un'email su Discord" invece del generico "login non riuscito".
+    finge_scambio_discord(monkeypatch, discord_id="55", email=None, username="soloTelefono")
+    login_res = client.get("/auth/discord/login", follow_redirects=False)
+    state = stato_da_redirect(login_res.headers["location"])
+
+    res = client.get(f"/auth/discord/callback?code=abc&state={state}", follow_redirects=False)
+
+    assert res.headers["location"] == "/?discord_error=discord_senza_email"
+    assert db.query(User).count() == 0
+
+
+def test_cliente_gia_collegato_entra_anche_con_email_discord_non_verificata(client, db, monkeypatch):
+    # Chi è già collegato si ritrova per discord_id, e l'email che Discord
+    # restituisce non si usa: nel database resta quella salvata. Rifiutarlo
+    # perché nel frattempo ha cambiato email su Discord, senza ancora
+    # verificarla, lo chiuderebbe fuori senza proteggere nessuno.
+    cliente = User(nome="Luca", email="luca@example.com", discord_id="31")
+    db.add(cliente)
+    db.commit()
+
+    finge_scambio_discord(monkeypatch, discord_id="31", email="nuova@example.com", username="luca", verified=False)
+    login_res = client.get("/auth/discord/login", follow_redirects=False)
+    state = stato_da_redirect(login_res.headers["location"])
+
+    res = client.get(f"/auth/discord/callback?code=abc&state={state}", follow_redirects=False)
+
+    assert res.headers["location"] == "/"
+    db.refresh(cliente)
+    assert cliente.email == "luca@example.com"
+
+
+def test_il_tag_discord_si_aggiorna_a_ogni_login(client, db, monkeypatch):
+    # Pezzo 8.1: il tag scritto a mano in un modulo (o inventato da chi ha
+    # usato l'email altrui nella richiesta di consulenza) restava per sempre,
+    # e cambiare username su Discord non lo aggiornava: il coach avrebbe
+    # contattato un handle sbagliato. Ora vale quello che Discord dice al login.
+    da_modulo = User(nome="Mario", email="mario@example.com", discord_tag="tag_inventato")
+    gia_collegato = User(nome="Anna", email="anna@example.com", discord_id="88", discord_tag="vecchio_nome")
+    db.add_all([da_modulo, gia_collegato])
+    db.commit()
+
+    for discord_id, email, username in (("77", "mario@example.com", "mario_vero"), ("88", "anna@example.com", "anna_nuova")):
+        finge_scambio_discord(monkeypatch, discord_id=discord_id, email=email, username=username)
+        login_res = client.get("/auth/discord/login", follow_redirects=False)
+        state = stato_da_redirect(login_res.headers["location"])
+        res = client.get(f"/auth/discord/callback?code=abc&state={state}", follow_redirects=False)
+        assert res.headers["location"] == "/"
+
+    db.refresh(da_modulo)
+    db.refresh(gia_collegato)
+    assert da_modulo.discord_tag == "mario_vero"
+    assert gia_collegato.discord_tag == "anna_nuova"
 
 
 def test_callback_con_email_maiuscola_si_collega_allospite_esistente(client, db, monkeypatch):

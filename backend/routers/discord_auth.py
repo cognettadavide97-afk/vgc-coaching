@@ -140,35 +140,44 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
     discriminator = discord_user.get("discriminator", "0")
     discord_tag = username if discriminator == "0" else f"{username}#{discriminator}"
 
-    if not email or not discord_id:
+    # Nei due casi che il cliente può risolvere da solo, su Discord, il
+    # redirect dice il motivo con un codice che il sito traduce (errore_<codice>
+    # in i18n.js); "1" resta l'errore generico (pezzo 8.1). Un account
+    # registrato col solo telefono non ha email.
+    if not discord_id:
         return RedirectResponse("/?discord_error=1")
+    if not email:
+        return RedirectResponse("/?discord_error=discord_senza_email")
 
     # Stessa forma minuscola delle email dei form (EmailNormalizzata in
     # schemas/users.py): Discord la restituisce come scritta nell'account.
     email = email.lower()
 
     # Ricerca per discord_id, con fallback sull'email per chi aveva già
-    # prenotato come ospite. Il fallback collega un account Discord a
-    # un'identità esistente, quindi è ammesso solo se Discord dichiara
-    # l'email verificata: altrimenti basterebbe aggiungere al proprio
-    # account l'email di un cliente per ottenerne la sessione.
+    # prenotato come ospite.
     user = db.query(User).filter(User.discord_id == discord_id).first()
     if not user:
-        utente_per_email = db.query(User).filter(User.email == email).first()
-        if utente_per_email:
-            if not discord_user.get("verified"):
-                # Email non verificata e già appartenente a un altro utente:
-                # non si può collegare né duplicare (vincolo di unicità),
-                # quindi il login viene rifiutato.
-                return RedirectResponse("/?discord_error=1")
-            user = utente_per_email
+        # Da qui l'email di Discord diventa l'identità del cliente: collega
+        # l'account a una riga esistente, o ne crea una nuova con quella
+        # email. Serve che Discord la dichiari verificata, altrimenti basta
+        # aggiungere al proprio account l'email di un altro: col collegamento
+        # se ne otterrebbe la sessione, con la riga nuova le conferme di
+        # prenotazione andrebbero alla sua casella. Fino al pezzo 8.1 il
+        # controllo valeva solo per il collegamento. Chi si ritrova per
+        # discord_id non passa di qui: la sua email è già quella salvata, e
+        # quella che Discord restituisce non si usa.
+        if not discord_user.get("verified"):
+            return RedirectResponse("/?discord_error=discord_email_non_verificata")
+        user = db.query(User).filter(User.email == email).first()
 
     if user:
-        # Collega l'account Discord all'utente esistente. Il tag inserito a
-        # mano, se presente, non viene sovrascritto.
+        # Collega l'account Discord all'utente esistente. Il tag si riscrive
+        # a ogni login: quello scritto a mano in un modulo può essere
+        # sbagliato o inventato da chi ha usato l'email altrui, e chi cambia
+        # username su Discord lascerebbe al coach un handle che non esiste
+        # più (pezzo 8.1).
         user.discord_id = discord_id
-        if not user.discord_tag:
-            user.discord_tag = discord_tag
+        user.discord_tag = discord_tag
     else:
         user = User(nome=username, email=email, discord_id=discord_id, discord_tag=discord_tag)
         db.add(user)
