@@ -1,5 +1,6 @@
-// Script della pagina pubblica: wizard di prenotazione in tre step,
-// login opzionale via Discord, richiesta di consulenza e di pacchetti.
+// Script della pagina pubblica: wizard di prenotazione in tre step, login
+// via Discord (necessario per prenotare, decisione P3), richiesta di
+// consulenza e di pacchetti.
 // JavaScript senza framework né build step.
 //
 // Le funzioni t() e tf() vengono da i18n.js, caricato prima di questo
@@ -23,8 +24,8 @@ const state = {
     // sembrerebbe non esistere.
     selectedHours: 1,        // durata scelta; il prezzo si legge dal listino (prezzoSessione)
     selectedService: 'vod_review', // tipo di servizio scelto
-    userId: null,              // id utente creato nel DB
-    pacchettoAttivo: null,      // { id, nome, sessioni_residue, durata_sessione_ore } se trovato per l'email inserita
+    profilo: null,              // il cliente da GET /users/me ({ id, nome, email, categoria, ... }); null senza login
+    pacchettoAttivo: null,      // { id, nome, sessioni_residue, durata_sessione_ore } se il cliente ne ha uno compatibile
     pacchettoRichiestaTipo: null, // "intro"/"team"/"tour" scelto nella vetrina pacchetti
     pacchettoRichiestaNome: null  // nome leggibile dello stesso pacchetto, per il messaggio di riepilogo
 };
@@ -105,7 +106,11 @@ async function caricaListino() {
     document.querySelectorAll('.pacchetto-select-btn').forEach(btn => { btn.disabled = false; });
 }
 
-// ─── LOGIN DISCORD (opzionale, non blocca mai il guest checkout) ──
+// ─── LOGIN DISCORD (necessario per prenotare) ────────────────
+// Dal pezzo 8.2 il wizard non offre più la prenotazione da ospite
+// (decisione P3, voce 14): chi la faceva dichiarava un'email che nessuno
+// verificava, e con l'email di un cliente si poteva prenotare a suo nome.
+// Il login dà un'identità garantita da Discord.
 
 // Il token di sessione non è accessibile da qui: vive in un cookie
 // httpOnly impostato dal server, che il browser allega da solo alle
@@ -158,6 +163,97 @@ function showLoginButton() {
             ${t('discord_login_btn')}
         </a>
     `;
+    aggiornaPulsanteContinua();
+}
+
+// Il pulsante del passo 1 dice cosa succede al clic: senza login si passa
+// da Discord. Ha anche data-i18n="continue_btn", per il testo prima che si
+// sappia se c'è un login: applyTranslations() lo rimette a "Continua" a ogni
+// cambio lingua, e il gestore di 'langchange' in fondo al file lo ricorregge.
+function aggiornaPulsanteContinua() {
+    document.getElementById('btn-to-step2').textContent =
+        t(studentLoggedIn ? 'continue_btn' : 'continue_login_btn');
+}
+
+// La scelta fatta prima di andare su Discord, per ritrovarla al ritorno:
+// il login riporta su "/", cioè a una pagina nuova, con lo stato vuoto.
+// sessionStorage vive quanto la scheda, e ripristinaScelta lo svuota al
+// primo tentativo: una scelta vecchia non ricompare in una visita successiva.
+const CHIAVE_SCELTA = 'prenotazione_in_corso';
+
+function vaiAlLogin() {
+    const scelta = {
+        inizio: state.selectedStart,
+        ore: state.selectedHours,
+        servizio: state.selectedService,
+        // Vuoti se si arriva dal passo 1; compilati se la sessione è
+        // scaduta alla conferma, e allora non si devono riscrivere.
+        nome: document.getElementById('nome').value,
+        categoria: document.getElementById('categoria').value,
+        note: document.getElementById('note').value,
+        vod: document.getElementById('vod-link').value,
+        replay: document.getElementById('replay-code').value
+    };
+    // Senza sessionStorage (navigazione privata di alcuni browser) il login
+    // funziona lo stesso: si perde solo la scelta.
+    try {
+        sessionStorage.setItem(CHIAVE_SCELTA, JSON.stringify(scelta));
+    } catch (error) { /* la scelta si perde, il login no */ }
+    window.location.href = '/auth/discord/login';
+}
+
+// Al ritorno da Discord: rimette la scelta e porta al passo 2. Va chiamata
+// quando sono arrivati sia gli orari sia il profilo (vedi l'avvio in fondo):
+// prima, un cliente con il login sembrerebbe senza, e l'orario scelto
+// sembrerebbe non esserci più.
+function ripristinaScelta(orariCaricati) {
+    let scelta = null;
+    try {
+        scelta = JSON.parse(sessionStorage.getItem(CHIAVE_SCELTA));
+        sessionStorage.removeItem(CHIAVE_SCELTA);
+    } catch (error) {
+        return;
+    }
+    // Login rifiutato o annullato: il cliente riparte dal passo 1, con
+    // l'avviso di initDiscordLogin. Orari non caricati: l'errore è già a
+    // schermo, e dire "orario non più disponibile" sarebbe falso.
+    if (!scelta || !studentLoggedIn || !orariCaricati) return;
+
+    // Durata e servizio solo fra quelli che la pagina offre: il valore
+    // salvato è un testo qualsiasi, e non entra in un selettore CSS.
+    const pulsanteDurata = Array.from(document.querySelectorAll('.duration-btn'))
+        .find(btn => btn.dataset.hours === String(scelta.ore));
+    const pulsanteServizio = Array.from(document.querySelectorAll('.service-btn'))
+        .find(btn => btn.dataset.service === scelta.servizio);
+    if (pulsanteDurata) {
+        document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('active'));
+        pulsanteDurata.classList.add('active');
+        state.selectedHours = parseInt(pulsanteDurata.dataset.hours);
+    }
+    if (pulsanteServizio) {
+        document.querySelectorAll('.service-btn').forEach(b => b.classList.remove('active'));
+        pulsanteServizio.classList.add('active');
+        state.selectedService = pulsanteServizio.dataset.service;
+    }
+    renderSlots();
+
+    // I campi del passo 2 scritti prima di una sessione scaduta: vuoti,
+    // lasciano quelli del profilo.
+    if (scelta.nome) document.getElementById('nome').value = scelta.nome;
+    if (scelta.categoria) document.getElementById('categoria').value = scelta.categoria;
+    document.getElementById('note').value = scelta.note || '';
+    document.getElementById('vod-link').value = scelta.vod || '';
+    document.getElementById('replay-code').value = scelta.replay || '';
+
+    const card = Array.from(document.querySelectorAll('.slot-card'))
+        .find(c => c.dataset.start === scelta.inizio);
+    if (!card) {
+        // Preso da un altro cliente, o già iniziato, mentre si era su Discord.
+        alert(t('choice_no_longer_available'));
+        return;
+    }
+    selectSlot(scelta.inizio, card);
+    showStep('step-2');
 }
 
 async function loadStudentProfile() {
@@ -182,19 +278,26 @@ async function loadStudentProfile() {
         }
 
         studentLoggedIn = true;
+        aggiornaPulsanteContinua();
 
         const profilo = await res.json();
-        state.userId = profilo.id;
+        // Il form si compila solo al primo caricamento: questa funzione
+        // gira di nuovo a ogni cambio lingua, e riscriverebbe il nome che il
+        // cliente ha appena corretto nel passo 2.
+        const primoCaricamento = !state.profilo;
+        state.profilo = profilo;
 
-        // precompila i campi del form step 2, se presenti
-        const campoNome = document.getElementById('nome');
-        const campoEmail = document.getElementById('email');
-        const campoCategoria = document.getElementById('categoria');
-        const campoDiscord = document.getElementById('discord');
-        if (campoNome) campoNome.value = profilo.nome || '';
-        if (campoEmail) campoEmail.value = profilo.email || '';
-        if (campoCategoria && profilo.categoria) campoCategoria.value = profilo.categoria;
-        if (campoDiscord) campoDiscord.value = profilo.discord_tag || '';
+        if (primoCaricamento) {
+            // Nome modificabile: per chi è nato dal login è lo username
+            // Discord, e finisce nell'evento del calendario e nelle email.
+            // Email in sola lettura: è quella dell'account Discord, a cui
+            // arrivano le conferme. La categoria vuota resta vuota ("—"),
+            // invece di diventare la prima della lista senza che il cliente
+            // l'abbia scelta.
+            document.getElementById('nome').value = profilo.nome || '';
+            document.getElementById('email').value = profilo.email || '';
+            document.getElementById('categoria').value = profilo.categoria || '';
+        }
 
         const prenotazioni = await prenotazioniPromise;
 
@@ -307,6 +410,17 @@ async function logoutStudent() {
     }
     studentLoggedIn = false;
     showLoginButton();
+    // Senza login non si prenota: si torna al passo 1, e i dati del
+    // profilo spariscono dal form (su un computer condiviso li vedrebbe il
+    // prossimo).
+    state.profilo = null;
+    ['nome', 'email', 'categoria'].forEach(id => { document.getElementById(id).value = ''; });
+    // Anche la scelta riparte da zero, con gli orari ricaricati: dopo una
+    // prenotazione appena fatta, l'orario preso resterebbe selezionato.
+    state.selectedStart = null;
+    document.getElementById('btn-to-step2').disabled = true;
+    showStep('step-1');
+    loadSlots();
 }
 
 // ─── UTILITÀ ─────────────────────────────────────────────────
@@ -393,9 +507,11 @@ async function loadSlots() {
         if (!response.ok) throw new Error('Availability not loaded');
         orariDisponibili = await response.json();
         renderSlots();
+        return true;
     } catch (error) {
         document.getElementById('slots-container').innerHTML =
             `<p class="loading">${t('error_loading_slots')}</p>`;
+        return false;
     }
 }
 
@@ -413,24 +529,26 @@ function renderSlots() {
     }
 
     container.innerHTML = inizi.map(inizio => `
-        <button type="button" class="slot-card" onclick="selectSlot('${inizio}')">
+        <button type="button" class="slot-card" data-start="${inizio}" onclick="selectSlot('${inizio}', this)">
             <div class="slot-date">${formatDate(inizio)}</div>
             <div class="slot-time">${formatTime(inizio)}</div>
         </button>
     `).join('');
     // L'attributo onclick riceve solo una stringa ISO generata dal backend:
-    // nessun dato compilato dall'utente entra qui.
+    // nessun dato compilato dall'utente entra qui. data-start serve a
+    // ritrovare la card al ritorno da Discord (ripristinaScelta).
 }
 
-// Quando l'utente clicca un orario
-function selectSlot(startTime) {
+// Quando l'utente clicca un orario, o quando ripristinaScelta lo rimette.
+// La card arriva come parametro e non da `event`, che esiste solo durante
+// un clic.
+function selectSlot(startTime, card) {
     state.selectedStart = startTime;
 
     // rimuove la selezione precedente
     document.querySelectorAll('.slot-card').forEach(c => c.classList.remove('selected'));
 
-    // trova e seleziona la card cliccata
-    event.currentTarget.classList.add('selected');
+    card.classList.add('selected');
 
     // abilita il pulsante continua
     document.getElementById('btn-to-step2').disabled = false;
@@ -460,8 +578,16 @@ document.querySelectorAll('.duration-btn').forEach(btn => {
     });
 });
 
-// Pulsante continua step 1 → step 2
-document.getElementById('btn-to-step2').addEventListener('click', () => {
+// Pulsante continua step 1 → step 2, passando da Discord se manca il login.
+document.getElementById('btn-to-step2').addEventListener('click', async () => {
+    // Il profilo arriva insieme agli orari: senza aspettarlo, chi ha già il
+    // login ma clicca prima della risposta verrebbe mandato su Discord per
+    // niente.
+    await avvio;
+    if (!studentLoggedIn) {
+        vaiAlLogin();
+        return;
+    }
     showStep('step-2');
 });
 
@@ -533,21 +659,15 @@ function aggiornaRiepilogo() {
 }
 
 document.getElementById('btn-to-step3').addEventListener('click', async () => {
-    // validazione base
-    const nome = document.getElementById('nome').value.trim();
-    const email = document.getElementById('email').value.trim();
-
-    if (!nome || !email) {
-        alert(t('name_email_required'));
+    // validazione base: l'email viene dal profilo, il nome lo scrive il cliente
+    if (!document.getElementById('nome').value.trim()) {
+        alert(t('name_required'));
         return;
     }
 
-    // L'uso di un pacchetto richiede il login: senza identità verificata
-    // chiunque conoscesse l'email di un cliente potrebbe consumarne i
-    // crediti. Per un ospite la ricerca viene saltata del tutto.
-    if (studentLoggedIn) {
-        await controllaPacchettoAttivo();
-    }
+    // Al passo 2 si arriva solo con il login (dal pezzo 8.2), e i pacchetti
+    // si leggono con l'identità del cookie: nessun ospite da escludere.
+    await controllaPacchettoAttivo();
     aggiornaRiepilogo();
 
     showStep('step-3');
@@ -572,40 +692,36 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
         btn.textContent = t('confirm_booking');
     };
 
+    // Il logout riporta al passo 1, quindi qui il profilo c'è; se mancasse,
+    // senza login non si prenota (pulsante rimesso com'era: vedi sotto).
+    if (!state.profilo) {
+        btn.disabled = false;
+        btn.textContent = t('confirm_booking');
+        return vaiAlLogin();
+    }
+
     try {
-        // 1 — crea l'utente
-        const userResponse = await fetch('/users/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                nome: document.getElementById('nome').value.trim(),
-                email: document.getElementById('email').value.trim(),
-                categoria: document.getElementById('categoria').value,
-                discord_tag: document.getElementById('discord').value.trim(),
-                telefono: null
-            })
-        });
-
-        if (!userResponse.ok) return riprova((await leggiErrore(userResponse)).messaggio);
-        const user = await userResponse.json();
-        state.userId = user.id;
-
         // Intenzione dell'utente, non un permesso: proprietà e capienza del
         // pacchetto sono riverificate dal server.
         const checkboxPacchetto = document.getElementById('usa-pacchetto');
         const packageId = (checkboxPacchetto.checked && state.pacchettoAttivo) ? state.pacchettoAttivo.id : null;
 
-        // 2 — crea la prenotazione
         // Nessun header di autenticazione: il cookie di sessione viaggia da
-        // solo ed è ciò che il server usa per verificare il pacchetto.
+        // solo, ed è da lì che il server prende l'identità del cliente.
+        // Fino al pezzo 8.2 qui c'era prima un POST /users/, che restituiva
+        // il numero di un cliente a chiunque ne conoscesse l'email (voce 14).
         const bookingResponse = await fetch('/bookings/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                user_id: state.userId,
-                // Serve al server per verificare che user_id appartenga a
-                // chi sta prenotando, quando non c'è un login.
-                email: document.getElementById('email').value.trim(),
+                // Numero ed email del profilo: il server di prima del pezzo
+                // 8.3 li richiede ancora (li confronta solo senza login, e
+                // con il cookie li ignora). Nome e categoria li salva sul
+                // profilo dall'8.3; prima sono campi che ignora.
+                user_id: state.profilo.id,
+                email: state.profilo.email,
+                nome: document.getElementById('nome').value.trim(),
+                categoria: document.getElementById('categoria').value || null,
                 start_time: state.selectedStart,
                 duration_hours: state.selectedHours,
                 service_type: state.selectedService,
@@ -618,6 +734,23 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
 
         if (!bookingResponse.ok) {
             const { codice, messaggio } = await leggiErrore(bookingResponse);
+            // Sessione scaduta mentre si compilava il form (il cookie dura 8
+            // ore): la barra in alto direbbe ancora "Bentornato", e riprovare
+            // non servirebbe. Dopo l'avviso si rifà il login, e al ritorno la
+            // scelta e i campi del passo 2 sono ancora lì (vaiAlLogin).
+            // login_per_pacchetto è la stessa scadenza vista dal server di
+            // prima del pezzo 8.3, che senza cookie prova il ramo da ospite e
+            // si ferma sul pacchetto: al passo 3 il login c'era per forza.
+            if (codice === 'login_richiesto' || codice === 'login_per_pacchetto') {
+                alert(messaggio);
+                // Il pulsante torna com'era: tornando indietro da Discord il
+                // browser può mostrare questa pagina dalla sua cache, senza
+                // ricaricarla, e resterebbe fermo su "Invio in corso…".
+                btn.disabled = false;
+                btn.textContent = t('confirm_booking');
+                vaiAlLogin();
+                return;
+            }
             riprova(messaggio);
             // Orario preso da un altro cliente nel frattempo, o già iniziato:
             // riprovarlo non serve (prima il sito diceva solo "Riprova").
@@ -769,8 +902,12 @@ document.addEventListener('langchange', () => {
 });
 
 // ─── AVVIO ────────────────────────────────────────────────────
+// Orari e profilo partono insieme; il clic su "Continua" e il ripristino
+// della scelta al ritorno da Discord aspettano tutti e due (pezzo 8.2).
+let avvio = null;
+
 document.addEventListener('DOMContentLoaded', () => {
     caricaListino();
-    loadSlots();
-    initDiscordLogin();
+    avvio = Promise.all([loadSlots(), initDiscordLogin()]);
+    avvio.then(([orariCaricati]) => ripristinaScelta(orariCaricati));
 });

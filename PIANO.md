@@ -26,7 +26,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:149-150` (uno al giorno: è settimanale),
   `calendar_service.py:111-113` contro `clients.py:117-119`, `models/users.py:14-16` contro `users.py:105-119`,
-  `{used}` che riceve le sessioni residue (`app.js:505`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
+  `{used}` che riceve le sessioni residue (`app.js:631`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:23` e `test_percorsi_critici_ingresso.py:36`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test
 - [ ] 18 · R12 — Percorsi relativi: il sito non parte se avviato fuori dalla radice

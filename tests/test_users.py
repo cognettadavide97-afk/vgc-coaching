@@ -8,7 +8,9 @@
 # L'autenticazione passa dal cookie httpOnly "student_token", non da un
 # header Authorization: vedi l'helper studente_cookies in tests/conftest.py.
 
+import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from backend.models.users import User
 from backend.models.booking import Booking
@@ -167,3 +169,13 @@ def test_d_estate_lo_storico_resta_in_utc(client, db):
     )
 
     assert risposta.json()[0]["start_time_iso"] == "2026-07-15T14:30:00+00:00"
+
+
+def test_il_sito_non_chiede_il_numero_cliente_a_post_users():
+    # Pezzo 8.2 (voce 14): il wizard prenotava chiedendo a POST /users/ il
+    # numero del cliente con l'email scritta nel form, e quell'endpoint lo
+    # restituiva a chiunque conoscesse l'email. Ora il numero viene dal
+    # profilo del login (GET /users/me), e l'endpoint sparisce nel pezzo 8.3:
+    # una chiamata rimasta qui fallirebbe in produzione, non nei test.
+    script = (Path(__file__).resolve().parent.parent / "frontend" / "js" / "app.js").read_text(encoding="utf-8")
+    assert not re.search(r"""fetch\(\s*['"`]/users/['"`]""", script)

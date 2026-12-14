@@ -77,7 +77,7 @@
         qui: è solo un "contenitore" che aspetta di essere riempito da
         JavaScript quando la pagina si carica.
     -->
-    <!-- LOGIN DISCORD (opzionale) -->
+    <!-- LOGIN DISCORD (necessario per prenotare, decisione P3) -->
     <div id="discord-login-bar" class="login-bar"></div>
 
     <!--
@@ -228,23 +228,26 @@
                     <input type="text" id="nome" placeholder="Ash Ketchum" required>
                 </div>
 
+                <!-- In sola lettura: è l'email dell'account Discord, letta dal
+                     profilo, e le conferme arrivano lì. Il tag Discord non si
+                     chiede più: dal pezzo 8.1 lo scrive il login. -->
                 <div class="form-group">
                     <label for="email" data-i18n="label_email_required">Email *</label>
-                    <input type="email" id="email" placeholder="ash@pokemon.com" required>
+                    <input type="email" id="email" readonly>
+                    <small data-i18n="email_from_discord">Booking confirmations are sent to this address, saved from your Discord account the first time you logged in.</small>
                 </div>
 
+                <!-- "—" per chi non ha ancora una categoria: senza, il menu
+                     mostrerebbe "Junior" e la prenotazione lo salverebbe come
+                     se il cliente l'avesse scelto. -->
                 <div class="form-group">
                     <label for="categoria" data-i18n="label_category">Category</label>
                     <select id="categoria">
+                        <option value="">—</option>
                         <option value="junior">Junior</option>
                         <option value="senior">Senior</option>
                         <option value="master">Master</option>
                     </select>
-                </div>
-
-                <div class="form-group">
-                    <label for="discord" data-i18n="label_discord_tag">Discord Tag</label>
-                    <input type="text" id="discord" placeholder="ash_ketchum">
                 </div>
 
                 <div class="form-group">

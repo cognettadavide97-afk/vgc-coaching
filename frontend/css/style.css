@@ -535,6 +535,20 @@ main {
     border-color: var(--color-red);
 }
 
+/* Campo che il cliente non può cambiare (l'email dell'account Discord):
+   senza un aspetto diverso sembrerebbe un campo rotto. */
+.form-group input[readonly] {
+    background: #f5f5f5;
+    color: #555;
+}
+
+.form-group small {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.8rem;
+    color: #777;
+}
+
 /* RIEPILOGO */
 .summary-card {
     background: #f9f9f9;
