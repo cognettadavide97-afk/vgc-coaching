@@ -477,7 +477,7 @@ def test_il_promemoria_discord_porta_servizio_e_note_entro_il_limite_di_discord(
     assert campi["Servizio"] == "VOD Review"
     assert len(campi["Note"]) <= 1024
     assert campi["Note"].startswith("Indeedee-F @ Psychic Seed")
-    assert campi["Note"].endswith("(continua nel pannello)")
+    assert campi["Note"].endswith(discord_service.CODA_ANTEPRIMA)
 
 
 @pytest.mark.parametrize("invia, argomenti, campo", [
@@ -508,7 +508,77 @@ def test_un_testo_lungo_del_cliente_non_fa_perdere_la_notifica_discord(monkeypat
 
     campi = {c["name"]: c["value"] for c in post.chiamate[0]["json"]["embeds"][0]["fields"]}
     assert len(campi[campo]) <= 1024
-    assert campi[campo].endswith("(continua nel pannello)")
+    assert campi[campo].endswith(discord_service.CODA_ANTEPRIMA)
+
+
+LINK_FALSO = "[Conferma la sessione](https://evil.example)"
+
+
+@pytest.mark.parametrize("invia, argomenti, campo_testo", [
+    (discord_service.invia_notifica_discord,
+     dict(service_type="vod_review", data_slot="15/07/2030", ora_slot="15:00", durata_ore=1),
+     "note_cliente"),
+    (discord_service.invia_promemoria_discord,
+     dict(service_type="vod_review", data_slot="15/07/2030", ora_slot="15:00"),
+     "note_cliente"),
+    (discord_service.invia_richiesta_consulenza_discord,
+     dict(email_cliente="mario@example.com"),
+     "messaggio"),
+    (discord_service.invia_richiesta_pacchetto_discord,
+     dict(email_cliente="mario@example.com", nome_pacchetto="Pacchetto 5"),
+     "messaggio"),
+], ids=["prenotazione", "promemoria", "consulenza", "pacchetto"])
+def test_un_link_mascherato_del_cliente_arriva_come_testo(monkeypatch, invia, argomenti, campo_testo):
+    """
+    Voce 49, pezzo 9.4: nel canale del coach un "[testo](url)" scritto dal
+    cliente diventava un link cliccabile, dentro un messaggio che sembra del
+    sistema. Consulenza e pacchetto non chiedono il login: chiunque poteva
+    farlo. Con un backslash davanti a "[" Discord mostra il testo identico,
+    ma non cliccabile.
+    """
+    post = PostFinto()
+    monkeypatch.setattr(discord_service, "requests", type("M", (), {"post": staticmethod(post)}))
+    monkeypatch.setattr(discord_service, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook")
+
+    invia(nome_cliente=LINK_FALSO, discord_tag=LINK_FALSO, **argomenti, **{campo_testo: LINK_FALSO})
+
+    neutralizzato = "\\" + LINK_FALSO
+    for campo in post.chiamate[0]["json"]["embeds"][0]["fields"]:
+        if campo["name"] in ("Cliente", "Discord", "Note", "Messaggio"):
+            assert campo["value"] == neutralizzato, campo["name"]
+
+
+def test_un_backslash_del_cliente_non_riaccende_il_link(monkeypatch):
+    # "\[x](u)" con un solo backslash in più diventerebbe "\\[x](u)": per
+    # Discord un backslash letterale seguito da un link vero. Anche il
+    # backslash del cliente va raddoppiato.
+    post = PostFinto()
+    monkeypatch.setattr(discord_service, "requests", type("M", (), {"post": staticmethod(post)}))
+    monkeypatch.setattr(discord_service, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook")
+
+    discord_service.invia_richiesta_consulenza_discord(
+        nome_cliente="Mario", email_cliente="mario@example.com", discord_tag=None,
+        messaggio="\\[x](https://evil.example)",
+    )
+
+    campi = {c["name"]: c["value"] for c in post.chiamate[0]["json"]["embeds"][0]["fields"]}
+    assert campi["Messaggio"] == "\\\\\\[x](https://evil.example)"
+
+
+def test_un_testo_che_si_allunga_resta_entro_il_limite_di_discord(monkeypatch):
+    # Neutralizzare raddoppia ogni "[": 2000 caratteri (il massimo dei
+    # moduli) ne diventano 4000. Il taglio a 1024 va fatto dopo.
+    post = PostFinto()
+    monkeypatch.setattr(discord_service, "requests", type("M", (), {"post": staticmethod(post)}))
+    monkeypatch.setattr(discord_service, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook")
+
+    discord_service.invia_richiesta_consulenza_discord(
+        nome_cliente="Mario", email_cliente="mario@example.com", discord_tag=None, messaggio="[" * 2000,
+    )
+
+    campi = {c["name"]: c["value"] for c in post.chiamate[0]["json"]["embeds"][0]["fields"]}
+    assert len(campi["Messaggio"]) <= 1024
+    assert campi["Messaggio"].endswith("… (testo completo nell'email)")
 
 
 def test_senza_webhook_configurato_la_notifica_discord_viene_saltata(monkeypatch):

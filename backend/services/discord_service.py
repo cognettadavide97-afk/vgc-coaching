@@ -25,19 +25,36 @@ DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 logger = logging.getLogger(__name__)
 
 # Discord rifiuta l'intero messaggio, con un errore 400, se il valore di un
-# campo supera 1024 caratteri. Note e messaggi dei clienti sono testo libero
-# senza limite di lunghezza, e un team incollato per intero in formato
-# Showdown lo supera facilmente: meglio un'anteprima tagliata, con il
-# rimando al pannello, che nessun messaggio. Vale per ogni campo di testo
-# libero: note delle prenotazioni e messaggi di consulenze e pacchetti.
+# campo supera 1024 caratteri. Note e messaggi dei clienti arrivano fino a
+# 2000 (TestoLibero, pezzo 9.3b), e un team incollato per intero in formato
+# Showdown supera i 1024 facilmente: meglio un'anteprima tagliata che
+# nessun messaggio. La coda rimanda all'email al coach, l'unico posto con il
+# testo intero di note e messaggi, partita prima di questa notifica. Fino al
+# pezzo 9.4 rimandava al pannello, che quei testi non li mostra.
 LIMITE_CAMPO_DISCORD = 1024
-CODA_ANTEPRIMA = "… (continua nel pannello)"
+CODA_ANTEPRIMA = "… (testo completo nell'email)"
 
 
-def _anteprima(testo: str, se_vuoto: str) -> str:
+def _neutralizza_link(testo: str) -> str:
+    r"""Rende non cliccabile un link mascherato "[testo](url)" scritto dal cliente.
+
+    Nel canale del coach un link mascherato mostra un testo e porta altrove,
+    dentro un messaggio che sembra del sistema: i moduli di consulenza e
+    pacchetto non chiedono il login, e chiunque poteva scrivere
+    "[Conferma la sessione](https://sito-falso)" (pezzo 9.4, voce 49).
+    Per Discord un backslash davanti a un simbolo vuol dire "mostralo così
+    com'è": con "\[" il testo resta identico e il link non nasce. Un "["
+    alla volta, non un blocco "[...](...)": così anche due link sulla stessa
+    riga, o uno spezzato su due righe. Prima si raddoppiano i backslash del
+    cliente, altrimenti un "\[" scritto da lui riaccenderebbe il link.
+    Il resto del Markdown (grassetto, titoli) cambia solo l'aspetto, e un
+    indirizzo scritto per intero mostra dove porta: restano come sono.
+    """
+    return testo.replace("\\", "\\\\").replace("[", "\\[")
+
+
+def _anteprima(testo: str) -> str:
     """Il testo così com'è se entra in un campo Discord, altrimenti tagliato con la coda."""
-    if not testo:
-        return se_vuoto
     if len(testo) <= LIMITE_CAMPO_DISCORD:
         return testo
     return testo[:LIMITE_CAMPO_DISCORD - len(CODA_ANTEPRIMA)] + CODA_ANTEPRIMA
@@ -54,6 +71,16 @@ def _invia_embed(embed: dict, msg_ok: str, msg_errore: str):
         return
 
     try:
+        # Qui e non nelle funzioni che costruiscono gli embed: un campo
+        # aggiunto domani non può restare scoperto. Prima i link, poi il
+        # taglio, perché neutralizzare allunga il testo. I valori scritti dal
+        # server (servizio, date, "nessuna") non contengono mai "[" né
+        # backslash e non cambiano; titolo e descrizione degli avvisi di
+        # sistema non sono campi e restano come sono. Dentro il try: come il
+        # resto del modulo, un problema qui non deve far fallire chi notifica.
+        for campo in embed.get("fields", []):
+            campo["value"] = _anteprima(_neutralizza_link(campo["value"]))
+
         # Il timeout è obbligatorio: questa chiamata avviene dentro la
         # richiesta di prenotazione, e senza limite un Discord lento la
         # terrebbe appesa a tempo indeterminato.
@@ -88,7 +115,7 @@ def invia_notifica_discord(
             {"name": "Data", "value": data_slot, "inline": True},
             {"name": "Orario", "value": ora_slot, "inline": True},
             {"name": "Durata", "value": f"{durata_ore} ora{'e' if durata_ore > 1 else ''}", "inline": True},
-            {"name": "Note", "value": _anteprima(note_cliente, "nessuna"), "inline": False},
+            {"name": "Note", "value": note_cliente or "nessuna", "inline": False},
         ]
     }
     _invia_embed(embed, "Notifica Discord inviata", "Errore invio notifica Discord")
@@ -121,7 +148,7 @@ def invia_promemoria_discord(
             {"name": "Servizio", "value": servizio_label, "inline": True},
             {"name": "Data", "value": data_slot, "inline": True},
             {"name": "Orario", "value": ora_slot, "inline": True},
-            {"name": "Note", "value": _anteprima(note_cliente, "nessuna"), "inline": False},
+            {"name": "Note", "value": note_cliente or "nessuna", "inline": False},
         ]
     }
     _invia_embed(embed, "Promemoria Discord inviato", "Errore invio promemoria Discord")
@@ -145,7 +172,7 @@ def invia_richiesta_consulenza_discord(
             {"name": "Cliente", "value": nome_cliente, "inline": True},
             {"name": "Email", "value": email_cliente, "inline": True},
             {"name": "Discord", "value": discord_tag or "non specificato", "inline": True},
-            {"name": "Messaggio", "value": _anteprima(messaggio, "nessuno"), "inline": False},
+            {"name": "Messaggio", "value": messaggio or "nessuno", "inline": False},
         ]
     }
     _invia_embed(embed, "Notifica Discord richiesta consulenza inviata", "Errore invio notifica Discord richiesta consulenza")
@@ -184,7 +211,7 @@ def invia_richiesta_pacchetto_discord(
             {"name": "Cliente", "value": nome_cliente, "inline": True},
             {"name": "Email", "value": email_cliente, "inline": True},
             {"name": "Discord", "value": discord_tag or "non specificato", "inline": True},
-            {"name": "Messaggio", "value": _anteprima(messaggio, "nessuno"), "inline": False},
+            {"name": "Messaggio", "value": messaggio or "nessuno", "inline": False},
         ]
     }
     _invia_embed(embed, "Notifica Discord richiesta pacchetto inviata", "Errore invio notifica Discord richiesta pacchetto")
