@@ -66,8 +66,8 @@ def test_il_limite_di_prenotazioni_attive_guarda_l_orario_della_prenotazione(cli
         prenotazione_alle(db, utente, adesso + timedelta(days=giorni))
 
     # Il limite si controlla prima delle ore in vendita: non serve una regola.
-    res = client.post("/bookings/", json={
-        "user_id": utente.id, "email": utente.email, "start_time": iso(adesso + timedelta(days=5)),
+    res = client.post("/bookings/", cookies=studente_cookies(utente.id, utente.email), json={
+        "start_time": iso(adesso + timedelta(days=5)),
         "duration_hours": 1, "service_type": "vod_review"
     })
 
@@ -85,8 +85,8 @@ def test_la_conferma_al_cliente_porta_l_offset_e_quella_al_coach_no(client, db, 
     apri_ore(db, inizio)
     utente = utente_db(db)
 
-    res = client.post("/bookings/", json={
-        "user_id": utente.id, "email": utente.email, "start_time": iso(inizio),
+    res = client.post("/bookings/", cookies=studente_cookies(utente.id, utente.email), json={
+        "start_time": iso(inizio),
         "duration_hours": 1, "service_type": "vod_review"
     })
 

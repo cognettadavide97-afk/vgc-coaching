@@ -19,7 +19,7 @@ from backend.services import disponibilita_service
 from backend.services.calendar_service import CalendarioNonRaggiungibile
 # Importata qui, prima che la fixture orizzonte_aperto la sostituisca.
 from backend.services.disponibilita_service import fine_orizzonte as fine_orizzonte_vera
-from conftest import admin_headers, apri_ore, iso
+from conftest import admin_headers, apri_ore, iso, studente_cookies
 from test_booking import rome_naive_utc
 
 LUNEDI_15 = rome_naive_utc(2030, 1, 7, 15)
@@ -34,8 +34,7 @@ def utente_db(db):
 
 
 def prenota(client, utente, durata=1, **orario):
-    return client.post("/bookings/", json={
-        "user_id": utente.id, "email": utente.email,
+    return client.post("/bookings/", cookies=studente_cookies(utente.id, utente.email), json={
         "duration_hours": durata, "service_type": "vod_review", **orario
     })
 

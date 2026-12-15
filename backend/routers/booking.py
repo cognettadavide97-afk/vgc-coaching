@@ -34,9 +34,9 @@ from backend.services.disponibilita_service import ora_prenotabile
 from backend.services.discord_service import invia_alert_sistema, invia_notifica_discord
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
 from backend.services.listino_service import TABELLA_PREZZI
-from backend.routers.users import get_studente, get_studente_opzionale
+from backend.routers.users import get_studente
 from backend.rate_limit import limiter
-from typing import List, Optional
+from typing import List
 
 MAX_PRENOTAZIONI_ATTIVE = 2
 
@@ -49,10 +49,15 @@ def create_booking(
     request: Request,
     booking: BookingCreate,
     db: Session = Depends(get_db),
-    studente: Optional[User] = Depends(get_studente_opzionale)
+    studente: User = Depends(get_studente)
 ):
-    # Il login non è richiesto: i pagamenti non passano dall'applicazione,
-    # quindi non serve un account per prenotare.
+    # Il login Discord è obbligatorio (decisione P3, pezzo 8.3, voce 14):
+    # senza cookie, 401 login_richiesto. L'identità del prenotante viene solo
+    # dal token, mai dal corpo della richiesta. Fino all'8.3 un ospite si
+    # identificava con numero cliente ed email, e chi conosceva l'email di un
+    # cliente ne otteneva il numero da POST /users/ e prenotava a suo nome:
+    # email di conferma non richieste, ore occupate, limite consumato.
+    user = studente
 
     # L'orario richiesto, uno di quelli di GET /disponibilita/. Fino al
     # pezzo 4.6b le pagine vecchie nella cache dei browser potevano mandare
@@ -66,49 +71,15 @@ def create_booking(
     if inizio <= ora_utc_naive():
         raise HTTPException(status_code=400, detail="orario_passato")
 
-    # Identità del prenotante. `booking.user_id` da solo non è una prova:
-    # è un intero sequenziale che chiunque può scrivere in una richiesta
-    # diretta, e permetterebbe di creare prenotazioni a nome di terzi,
-    # consumando il loro limite di prenotazioni attive e generando eventi
-    # ed email non richiesti.
-    #
-    # Con login, l'identità viene dal token e i campi del corpo sono
-    # ignorati. Senza login non esiste un token, quindi l'unica verifica
-    # possibile è la corrispondenza fra email dichiarata e utente indicato.
-    # Non elimina il rischio, ma alza il costo dell'attacco da "indovina un
-    # id" a "conosci già l'email della vittima".
-    if studente:
-        user = studente
-    else:
-        # L'email è opzionale nello schema perché lo studente autenticato
-        # non la invia, ma su questo ramo è obbligatoria. Senza questo
-        # controllo la richiesta finirebbe nel 403 sottostante, che
-        # descriverebbe un problema diverso da quello reale.
-        if not booking.email:
-            raise HTTPException(
-                status_code=422,
-                detail="email_mancante"
-            )
-        user = db.query(User).filter(User.id == booking.user_id).first()
-        if not user:
-            raise HTTPException(status_code=404, detail="utente_non_trovato")
-        if user.email != booking.email:
-            raise HTTPException(status_code=403, detail="email_non_corrisponde")
-
     # Redenzione di un pacchetto. Esistenza, proprietà, capienza e durata
     # sono riverificate qui: il prezzo azzerato mostrato dall'interfaccia
     # non è una prova.
     #
-    # La proprietà va confrontata con l'id preso dal token, mai con
-    # `booking.user_id`. Confrontare due valori entrambi scelti dal
-    # chiamante non protegge nulla: sarebbe sufficiente inviare insieme
-    # l'id del pacchetto e quello del suo proprietario. Per questo l'uso di
-    # un pacchetto richiede il login: senza, non esiste un'identità
-    # verificata a cui legarne la proprietà.
+    # La proprietà si confronta con l'id preso dal token: un id scritto nel
+    # corpo lo sceglierebbe il chiamante, e basterebbe mandare insieme l'id
+    # del pacchetto e quello del suo proprietario.
     package = None
     if booking.package_id is not None:
-        if not studente:
-            raise HTTPException(status_code=401, detail="login_per_pacchetto")
         package = db.query(Package).filter(Package.id == booking.package_id).first()
         if not package or package.user_id != studente.id:
             raise HTTPException(status_code=404, detail="pacchetto_non_trovato")
@@ -122,7 +93,10 @@ def create_booking(
 
     # Limite anti-abuso: senza pagamento anticipato nulla impedirebbe a una
     # sola persona di occupare più slot. Contano solo le prenotazioni
-    # confermate con sessione ancora futura.
+    # confermate con sessione ancora futura. Vale per cliente, cioè per
+    # account Discord: con un secondo account (e una seconda email
+    # verificata) si aggira ancora, un costo accettato con la decisione P3.
+    # Fino all'8.3 bastava un secondo indirizzo email qualsiasi.
     prenotazioni_attive = db.query(Booking).filter(
         Booking.user_id == user.id,
         Booking.status == "confirmed",
@@ -167,6 +141,17 @@ def create_booking(
             db.rollback()
             raise HTTPException(status_code=400, detail="pacchetto_esaurito")
     # ─────────────────────────────────────────────────────────────
+
+    # Nome e categoria scritti al passo 2 aggiornano il profilo (pezzo 8.3):
+    # per chi nasce dal login il nome è lo username Discord, e finisce
+    # nell'evento del calendario e nelle email. Vuoti, lasciano quelli
+    # salvati. Qui e non prima: dopo la lettura di Google, che può durare
+    # secondi, così la riga del cliente resta bloccata solo fino al commit
+    # (voci 11-12). Se la prenotazione fallisce, il rollback li annulla.
+    if booking.nome:
+        user.nome = booking.nome
+    if booking.categoria:
+        user.categoria = booking.categoria
 
     # Prezzo zero se la sessione scala un pacchetto: l'importo è già stato
     # incassato all'acquisto e conteggiarlo di nuovo falserebbe gli incassi.

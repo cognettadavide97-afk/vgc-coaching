@@ -12,12 +12,13 @@ from typing import Annotated, Optional, Literal
 Categoria = Literal["junior", "senior", "master"]
 
 # Email valida (altrimenti 422) e tutta in minuscolo: è la forma con cui
-# ogni email entra nel sistema, dal form, dalla prenotazione e dal login
-# Discord (discord_auth.py). EmailStr da solo abbassa solo il dominio, e i
-# due confronti sull'email non seguono la stessa regola: MySQL (collation
-# utf8mb4_0900_ai_ci) ignora le maiuscole, Python (booking.py:95) no. Un
-# cliente che scriveva "Mario@example.com" ritrovava su MySQL l'account
-# "mario@example.com" e poi riceveva 403 dal confronto in Python (voce 9).
+# ogni email entra nel sistema, dai form pubblici e dal login Discord
+# (discord_auth.py). EmailStr da solo abbassa solo il dominio, e i
+# confronti sull'email non seguono tutti la stessa regola: MySQL (collation
+# utf8mb4_0900_ai_ci) ignora le maiuscole, Python no. Un cliente che
+# scriveva "Mario@example.com" ritrovava su MySQL l'account
+# "mario@example.com" e poi riceveva 403 dal confronto in Python del ramo
+# ospite di booking.py, tolto nel pezzo 8.3 (voce 9).
 # Con un'unica forma i due giudici vedono lo stesso testo. Abbassare anche
 # la parte prima della @ è un compromesso: lo standard la permetterebbe
 # sensibile alle maiuscole, nessun provider in uso la tratta così.
@@ -31,19 +32,6 @@ class UserCreate(BaseModel):
     telefono: Optional[str] = None
     categoria: Optional[Categoria] = None
     discord_tag: Optional[str] = None
-
-
-class UserIdResponse(BaseModel):
-    """Risposta di `POST /users/`: solo l'identificativo.
-
-    L'endpoint è pubblico e si comporta da "get or create": restituire il
-    profilo completo esporrebbe i dati di un cliente esistente a chiunque
-    ne indovini l'email. Al client serve solo l'id per proseguire con la
-    prenotazione.
-    """
-    id: int
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class UserResponse(BaseModel):

@@ -1,12 +1,14 @@
-"""Login opzionale via Discord (OAuth2 Authorization Code).
+"""Login via Discord (OAuth2 Authorization Code), necessario per prenotare.
 
 L'applicazione non vede mai le credenziali dell'utente: Discord gestisce
 l'autenticazione e restituisce un codice temporaneo, che viene scambiato
 lato server per un access token con cui leggere identità ed email.
 
-Il login resta facoltativo: la prenotazione come ospite è sempre
-disponibile. Serve per usare i pacchetti, consultare lo storico e
-cancellare le proprie prenotazioni.
+Dal pezzo 8.3 (decisione P3, voce 14) il login è obbligatorio per
+prenotare: fino ad allora si prenotava anche come ospite. Serve inoltre per
+usare i pacchetti, consultare lo storico e cancellare le proprie
+prenotazioni. I moduli di consulenza e di richiesta pacchetto restano
+senza login.
 """
 
 import os
@@ -153,8 +155,9 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
     # schemas/users.py): Discord la restituisce come scritta nell'account.
     email = email.lower()
 
-    # Ricerca per discord_id, con fallback sull'email per chi aveva già
-    # prenotato come ospite.
+    # Ricerca per discord_id, con fallback sull'email per chi è già cliente
+    # senza Discord: ha prenotato come ospite prima del pezzo 8.3, o ha
+    # scritto dai moduli di consulenza e di richiesta pacchetto.
     user = db.query(User).filter(User.discord_id == discord_id).first()
     if not user:
         # Da qui l'email di Discord diventa l'identità del cliente: collega

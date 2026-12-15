@@ -714,12 +714,10 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                // Numero ed email del profilo: il server di prima del pezzo
-                // 8.3 li richiede ancora (li confronta solo senza login, e
-                // con il cookie li ignora). Nome e categoria li salva sul
-                // profilo dall'8.3; prima sono campi che ignora.
-                user_id: state.profilo.id,
-                email: state.profilo.email,
+                // Chi prenota non si scrive qui: è il cliente del cookie
+                // (pezzo 8.3). Fino ad allora c'erano anche numero ed email
+                // del profilo, che il server di prima richiedeva. Nome e
+                // categoria il server li salva sul profilo.
                 nome: document.getElementById('nome').value.trim(),
                 categoria: document.getElementById('categoria').value || null,
                 start_time: state.selectedStart,
@@ -738,10 +736,7 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
             // ore): la barra in alto direbbe ancora "Bentornato", e riprovare
             // non servirebbe. Dopo l'avviso si rifà il login, e al ritorno la
             // scelta e i campi del passo 2 sono ancora lì (vaiAlLogin).
-            // login_per_pacchetto è la stessa scadenza vista dal server di
-            // prima del pezzo 8.3, che senza cookie prova il ramo da ospite e
-            // si ferma sul pacchetto: al passo 3 il login c'era per forza.
-            if (codice === 'login_richiesto' || codice === 'login_per_pacchetto') {
+            if (codice === 'login_richiesto') {
                 alert(messaggio);
                 // Il pulsante torna com'era: tornando indietro da Discord il
                 // browser può mostrare questa pagina dalla sua cache, senza

@@ -26,7 +26,9 @@ class User(Base):
     discord_tag = Column(String(100), nullable=True)
 
     # Identificativo Discord permanente, popolato solo dal login OAuth2.
-    # Vuoto per chi prenota come ospite.
+    # Vuoto per i clienti che hanno solo scritto dai moduli di consulenza o
+    # di richiesta pacchetto, e per chi ha prenotato come ospite prima del
+    # pezzo 8.3, quando il login è diventato obbligatorio.
     discord_id = Column(String(30), nullable=True, unique=True)
 
     created_at = Column(DateTime, default=ora_utc_naive)

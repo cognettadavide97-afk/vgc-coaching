@@ -12,20 +12,24 @@ from backend.models.booking import Booking
 from backend.models.ora_prenotata import OraPrenotata
 from backend.models.client_note import ClientNote
 from backend.models.package import Package
-from conftest import admin_headers, apri_ore, iso
+from conftest import TestingSessionLocal, admin_headers, apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 12, 0, 0)
 
 
 def crea_utente(client, nome="Mario Rossi", email="mario@example.com"):
-    res = client.post("/users/", json={
-        "nome": nome, "email": email, "categoria": "senior",
-        "discord_tag": "mario#0001", "telefono": None
-    }).json()
-    # POST /users/ restituisce solo {"id": ...} — l'email va riattaccata qui
-    # per i test che devono mandarla anche a POST /bookings/ (vedi
-    # BookingCreate.email in backend/schemas/booking.py).
-    return {**res, "email": email}
+    """Cliente già registrato, come dopo il primo login Discord.
+
+    Fino al pezzo 8.3 nasceva da POST /users/, tolto con il login
+    obbligatorio: la riga si scrive con la sessione dei test (vedi
+    crea_utente in tests/test_booking.py). Id ed email servono a
+    studente_cookies per prenotare.
+    """
+    with TestingSessionLocal() as sessione:
+        utente = User(nome=nome, email=email, categoria="senior", discord_tag="mario#0001")
+        sessione.add(utente)
+        sessione.commit()
+        return {"id": utente.id, "email": utente.email}
 
 
 def test_elimina_cliente_rimuove_tutti_i_dati_collegati(client, db):
@@ -33,9 +37,7 @@ def test_elimina_cliente_rimuove_tutti_i_dati_collegati(client, db):
 
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -81,9 +83,7 @@ def test_export_csv_contiene_le_prenotazioni(client, db):
 
     apri_ore(db, INIZIO)
 
-    client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -212,9 +212,7 @@ def test_aggiorna_stato_prenotazione(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -236,9 +234,7 @@ def test_aggiorna_stato_rifiuta_valore_non_valido(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -257,9 +253,7 @@ def test_aggiorna_note_prenotazione(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"

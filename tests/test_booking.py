@@ -12,7 +12,8 @@ import backend.routers.booking as booking_router
 import backend.services.calendar_service as calendar_service
 from backend.models.booking import Booking
 from backend.models.package import Package
-from conftest import TEST_ENGINE, admin_headers, apri_ore, iso, studente_cookies
+from backend.models.users import User
+from conftest import TEST_ENGINE, TestingSessionLocal, admin_headers, apri_ore, iso, studente_cookies
 
 ROME_TZ = ZoneInfo("Europe/Rome")
 
@@ -26,21 +27,22 @@ def rome_naive_utc(anno, mese, giorno, ora):
 
 
 def crea_utente(client, email="cliente@example.com"):
-    res = client.post("/users/", json={
-        "nome": "Cliente Test",
-        "email": email,
-        "categoria": "senior",
-        "discord_tag": "clientetest",
-        "telefono": None
-    })
-    assert res.status_code == 200, res.text
-    # POST /users/ restituisce solo {"id": ...} da quando risponde con
-    # UserIdResponse invece di UserResponse (fix di sicurezza: non deve più
-    # rivelare il profilo di un cliente esistente a chi ne indovina l'email,
-    # vedi backend/schemas/users.py) — i test però conoscono già l'email
-    # (l'hanno appena mandata), gliela riattacchiamo qui per comodità invece
-    # di ripeterla ovunque serve studente_cookies(id, email).
-    return {**res.json(), "email": email}
+    """Cliente già registrato, come dopo il primo login Discord.
+
+    Fino al pezzo 8.3 nasceva da POST /users/, l'endpoint pubblico che il
+    sito chiamava prima di prenotare come ospite; dal login obbligatorio
+    (decisione P3) non esiste più, e i clienti che prenotano nascono dal
+    callback di Discord (tests/test_discord_auth.py). Qui si scrive la riga
+    direttamente, con la sessione dei test: è lo stesso database che vede
+    l'applicazione. `client` resta nella firma per non cambiare le
+    chiamate. Restituisce id ed email, che servono a studente_cookies.
+    """
+    with TestingSessionLocal() as sessione:
+        utente = User(nome="Cliente Test", email=email, categoria="senior",
+                      discord_tag="clientetest")
+        sessione.add(utente)
+        sessione.commit()
+        return {"id": utente.id, "email": utente.email}
 
 
 # Punto di partenza fisso per tutti gli orari di test: un lunedì alle 15:00
@@ -54,9 +56,7 @@ INIZIO = rome_naive_utc(2030, 1, 7, 15)
 
 
 def prenota(client, utente, inizio, durata=1):
-    return client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    return client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(inizio),
         "duration_hours": durata,
         "service_type": "vod_review"
@@ -158,65 +158,161 @@ def test_ora_gia_presa_viene_rifiutata(client, db):
     assert res.json()["detail"] == "orario_non_disponibile"
 
 
-def test_prenotazione_guest_a_nome_di_un_altro_utente_viene_rifiutata(client, db):
+def test_l_id_e_l_email_di_un_altro_nel_corpo_non_contano(client, db):
     """
-    Riproduce l'IDOR su booking.user_id (ANALISI_2026-08-31.md, Area
-    Sicurezza/Backend): un guest non loggato manda lo user_id di un'altra
-    persona (in produzione, una PK sequenziale banale da enumerare) insieme
-    a un'email diversa dalla sua — non deve poter creare la prenotazione a
-    nome della vittima (furto di identità: evento Calendar, email di
-    conferma e limite di prenotazioni attive della vittima, tutti abusati
-    senza che lei abbia fatto nulla).
+    L'IDOR su booking.user_id (ANALISI_2026-08-31.md, Area
+    Sicurezza/Backend): mandare il numero di un altro cliente (una chiave
+    sequenziale, facile da indovinare) per prenotare a suo nome. Fino al
+    pezzo 8.3 lo fermava, per gli ospiti, il confronto con l'email; dal
+    login obbligatorio il corpo non dice più chi prenota. Un attaccante
+    loggato con il proprio Discord che scrive numero ed email della vittima
+    prenota per sé: la vittima non riceve email, non perde ore né limite.
     """
     vittima = crea_utente(client, email="vittima-idor@example.com")
+    attaccante = crea_utente(client, email="attaccante-idor@example.com")
     apri_ore(db, INIZIO)
 
-    res = client.post("/bookings/", json={
+    res = client.post("/bookings/", cookies=studente_cookies(attaccante["id"], attaccante["email"]), json={
         "user_id": vittima["id"],
-        "email": "attaccante-idor@example.com",  # non l'email della vittima
+        "email": vittima["email"],
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
     })
 
-    assert res.status_code == 403
-    assert db.query(Booking).count() == 0
+    assert res.status_code == 200, res.text
+    assert res.json()["user_id"] == attaccante["id"]
+    assert db.query(Booking).filter(Booking.user_id == vittima["id"]).count() == 0
 
 
-def test_prenotazione_guest_senza_email_restituisce_422(client, db):
+def test_senza_login_non_si_prenota(client, db):
+    """Decisione P3 (pezzo 8.3): nessun cookie, nessuna prenotazione.
+
+    Il 401 arriva prima della validazione del corpo e di ogni scrittura: il
+    sito lo riconosce dal codice e porta al login, poi al passo 2 con la
+    scelta salvata (frontend/js/app.js, vaiAlLogin).
     """
-    REVISIONE_2026-09-01.md, ritrovamento R14: BookingCreate.email è
-    dichiarata Optional, ma per il guest checkout è di fatto obbligatoria —
-    senza, il confronto "user.email != booking.email" è sempre vero e la
-    richiesta veniva rifiutata con un 403 "user_id and email do not match".
-
-    Quel 403 descriveva un problema diverso da quello reale: chi integra
-    l'API leggeva "le due cose non combaciano" mentre il vero motivo era
-    "manca un campo obbligatorio", e su /docs vedeva un campo facoltativo
-    che facoltativo non è. Deve invece arrivare un 422, il codice che
-    FastAPI usa per un input malformato.
-
-    Nota: l'email resta opzionale nello SCHEMA di proposito, perché lo
-    studente loggato con Discord legittimamente non la manda — la sua
-    identità viene dal token. L'obbligo vale solo sul ramo guest, quindi va
-    espresso nel router e non in Pydantic.
-    """
-    utente = crea_utente(client, email="guest-senza-email@example.com")
     apri_ore(db, INIZIO)
 
     res = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        # "email" deliberatamente assente
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
     })
 
-    assert res.status_code == 422, (
-        f"atteso 422 per email mancante, ricevuto {res.status_code}: {res.text}"
-    )
-    assert res.json()["detail"] == "email_mancante"
+    assert res.status_code == 401
+    assert res.json()["detail"] == "login_richiesto"
     assert db.query(Booking).count() == 0
+
+
+# ─── NOME E CATEGORIA DEL PASSO 2 (pezzo 8.3) ─────────────────
+# Chi nasce dal login ha per nome lo username Discord, che finirebbe
+# nell'evento del calendario e nelle email: al passo 2 si corregge, e la
+# prenotazione lo salva sul profilo, insieme alla categoria.
+
+def prenota_con_profilo(client, utente, **campi):
+    return client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
+        "start_time": iso(INIZIO),
+        "duration_hours": 1,
+        "service_type": "vod_review",
+        **campi
+    })
+
+
+def test_nome_e_categoria_del_passo_2_si_salvano_sul_profilo(client, db):
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+
+    res = prenota_con_profilo(client, utente, nome="  Mario Rossi  ", categoria="master")
+
+    assert res.status_code == 200, res.text
+    profilo = db.query(User).filter(User.id == utente["id"]).one()
+    assert profilo.nome == "Mario Rossi"   # spazi ai bordi tolti
+    assert profilo.categoria == "master"
+
+
+def test_nome_vuoto_e_categoria_assente_lasciano_quelli_salvati(client, db):
+    # Il sito manda "" se il campo è stato svuotato e null per la voce "—":
+    # nessuno dei due deve cancellare quello che il profilo ha già.
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+
+    res = prenota_con_profilo(client, utente, nome="   ", categoria=None)
+
+    assert res.status_code == 200, res.text
+    profilo = db.query(User).filter(User.id == utente["id"]).one()
+    assert profilo.nome == "Cliente Test"
+    assert profilo.categoria == "senior"
+
+
+def test_categoria_inventata_respinta(client, db):
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+
+    res = prenota_con_profilo(client, utente, categoria="campione")
+
+    assert res.status_code == 422
+    assert db.query(Booking).count() == 0
+    assert db.query(User).filter(User.id == utente["id"]).one().categoria == "senior"
+
+
+def test_nome_piu_lungo_della_colonna_respinto(client, db):
+    # users.nome è VARCHAR(100): su MySQL un nome più lungo farebbe fallire
+    # la scrittura con un 500. Lo schema lo ferma prima, con un 422.
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+
+    res = prenota_con_profilo(client, utente, nome="x" * 101)
+
+    assert res.status_code == 422
+    assert db.query(Booking).count() == 0
+
+
+def test_se_la_prenotazione_fallisce_il_profilo_non_cambia(client, db):
+    # Nome e categoria si scrivono nella stessa transazione della
+    # prenotazione: se la guardia sulle ore la rifiuta, il rollback annulla
+    # anche il profilo. Un'ora già presa prima della richiesta non basta a
+    # provarlo, perché la ferma la verifica "in vendita?", prima che il
+    # profilo venga toccato: serve l'"intruso" di
+    # tests/test_ore_prenotate.py, che occupa l'ora dopo quella verifica,
+    # quando l'UPDATE del profilo è già partito.
+    utente = crea_utente(client)
+    altro = crea_utente(client, email="altro@example.com")
+    apri_ore(db, INIZIO)
+    inizio_sqlite = INIZIO.strftime("%Y-%m-%d %H:%M:%S.%f")
+    visti = []
+
+    def intruso(conn, cursor, statement, parameters, context, executemany):
+        comando = statement.lstrip().upper()
+        visti.append(comando.split(" ")[0] + " " + comando.split(" ")[1])
+        if comando.startswith("INSERT INTO BOOKINGS") and visti.count("INSERT INTO") == 1:
+            c = conn.connection.cursor()
+            c.execute(
+                "INSERT INTO bookings (user_id, start_time, duration_hours, price_cents, "
+                "service_type, status, reminder_sent, review_email_sent) "
+                "VALUES (?, ?, 1, 2000, 'vod_review', 'confirmed', 0, 0)",
+                (altro["id"], inizio_sqlite)
+            )
+            c.execute("INSERT INTO ore_prenotate (inizio, booking_id) VALUES (?, ?)",
+                      (inizio_sqlite, c.lastrowid))
+            c.close()
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
+    try:
+        res = prenota_con_profilo(client, utente, nome="Nome Nuovo", categoria="junior")
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", intruso)
+
+    assert res.status_code == 400
+    assert res.json()["detail"] == "orario_non_disponibile"
+    # Il profilo era stato davvero scritto, prima della prenotazione...
+    assert "UPDATE USERS" in visti
+    assert visti.index("UPDATE USERS") < visti.index("INSERT INTO")
+    # ...e il rollback lo ha annullato.
+    db.expire_all()
+    profilo = db.query(User).filter(User.id == utente["id"]).one()
+    assert profilo.nome == "Cliente Test"
+    assert profilo.categoria == "senior"
 
 
 def test_redenzione_pacchetto_azzera_prezzo_e_scala_credito(client, db):
@@ -233,15 +329,12 @@ def test_redenzione_pacchetto_azzera_prezzo_e_scala_credito(client, db):
     db.commit()
     db.refresh(pacchetto)
 
-    # Usare un pacchetto richiede login Discord (vedi il controllo "if not
-    # studente" su POST /bookings/ in backend/routers/booking.py): senza,
-    # chiunque conoscesse user_id/package_id di un cliente vero avrebbe
-    # potuto scalargli una sessione senza il suo consenso.
+    # La proprietà del pacchetto si confronta con il cliente del cookie
+    # (backend/routers/booking.py): un id scritto nel corpo non conta.
     res = client.post(
         "/bookings/",
         cookies=studente_cookies(utente["id"], utente["email"]),
         json={
-            "user_id": utente["id"],
             "start_time": iso(INIZIO),
             "duration_hours": 2,
             "service_type": "team_building",
@@ -259,10 +352,10 @@ def test_redenzione_pacchetto_azzera_prezzo_e_scala_credito(client, db):
 
 
 def test_redenzione_pacchetto_senza_login_viene_rifiutata(client, db):
-    # Copre proprio la falla chiusa da questo controllo: senza un token
-    # studente valido, provare a prenotare con un package_id (anche vero,
-    # anche di un altro utente) deve fallire con 401 — vedi il commento in
-    # backend/routers/booking.py.
+    # Senza un token studente valido, un package_id (anche vero, anche di
+    # un altro cliente) non scala nulla. Fino al pezzo 8.3 il rifiuto era
+    # un controllo apposito per i pacchetti (login_per_pacchetto); oggi è
+    # il 401 di ogni prenotazione senza login.
     utente = crea_utente(client)
     apri_ore(db, INIZIO, ore=2)
 
@@ -276,8 +369,6 @@ def test_redenzione_pacchetto_senza_login_viene_rifiutata(client, db):
     db.refresh(pacchetto)
 
     res = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
         "start_time": iso(INIZIO),
         "duration_hours": 2,
         "service_type": "team_building",
@@ -285,6 +376,9 @@ def test_redenzione_pacchetto_senza_login_viene_rifiutata(client, db):
     })
 
     assert res.status_code == 401
+    assert res.json()["detail"] == "login_richiesto"
+    db.refresh(pacchetto)
+    assert pacchetto.sessioni_usate == 0
 
 
 def test_redenzione_pacchetto_esaurito_viene_rifiutata(client, db):
@@ -304,7 +398,6 @@ def test_redenzione_pacchetto_esaurito_viene_rifiutata(client, db):
         "/bookings/",
         cookies=studente_cookies(utente["id"], utente["email"]),
         json={
-            "user_id": utente["id"],
             "start_time": iso(INIZIO),
             "duration_hours": 2,
             "service_type": "team_building",
@@ -358,7 +451,6 @@ def test_credito_pacchetto_non_si_spende_due_volte(client, db):
             "/bookings/",
             cookies=studente_cookies(utente["id"], utente["email"]),
             json={
-                "user_id": utente["id"],
                 "start_time": iso(INIZIO),
                 "duration_hours": 2,
                 "service_type": "team_building",
@@ -379,8 +471,10 @@ def test_redenzione_pacchetto_di_un_altro_utente_viene_rifiutata(client, db):
     # account Discord (token valido, ma per un altro utente) prova a usare
     # il package_id di una vittima, magari scoperto da
     # GET /users/pacchetti-attivi?email=vittima@... — deve fallire, perché
-    # il controllo confronta package.user_id con l'id nel TOKEN, non con
-    # user_id dichiarato nel body.
+    # il controllo confronta package.user_id con l'id nel TOKEN. Fino al
+    # pezzo 8.3 l'attaccante poteva anche dichiarare la vittima come
+    # user_id nel corpo; oggi quel campo non esiste più, e se lo manda
+    # viene ignorato.
     vittima = crea_utente(client, email="vittima@example.com")
     attaccante = crea_utente(client, email="attaccante@example.com")
     apri_ore(db, INIZIO, ore=2)
@@ -398,11 +492,11 @@ def test_redenzione_pacchetto_di_un_altro_utente_viene_rifiutata(client, db):
         "/bookings/",
         cookies=studente_cookies(attaccante["id"], attaccante["email"]),
         json={
-            "user_id": vittima["id"],  # l'attaccante dichiara la vittima come user_id...
+            "user_id": vittima["id"],  # ignorato: chi prenota è nel cookie
             "start_time": iso(INIZIO),
             "duration_hours": 2,
             "service_type": "team_building",
-            "package_id": pacchetto_vittima.id  # ...e prova a usare il SUO pacchetto
+            "package_id": pacchetto_vittima.id  # il pacchetto della vittima
         }
     )
 
@@ -457,9 +551,7 @@ def test_cancellazione_self_service_non_espone_note_admin(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -485,9 +577,7 @@ def test_cancellazione_rifiutata_per_prenotazione_di_un_altro(client, db):
     altro = crea_utente(client, email="altro@example.com")
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": proprietario["id"],
-        "email": proprietario["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(proprietario["id"], proprietario["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -504,9 +594,7 @@ def test_cancellazione_rifiutata_per_prenotazione_di_un_altro(client, db):
 def test_cancellazione_richiede_login(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -520,9 +608,7 @@ def test_cancellazione_richiede_login(client, db):
 def test_doppia_cancellazione_rifiutata(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -556,7 +642,6 @@ def prenota_con_pacchetto(client, db):
     db.commit()
     cookies = studente_cookies(utente["id"], utente["email"])
     res = client.post("/bookings/", cookies=cookies, json={
-        "user_id": utente["id"],
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review",
@@ -607,44 +692,11 @@ def test_no_show_consuma_il_credito_anche_se_poi_cancellato(client, db):
 
 
 # ─── EMAIL CON MAIUSCOLE (voce 9) ────────────────────────────
-# Ogni email entra in minuscolo (EmailNormalizzata in backend/schemas/users.py):
-# registrazione e prenotazione confrontano così lo stesso testo.
-
-def test_prenota_chi_scrive_il_dominio_con_la_maiuscola(client, db):
-    # EmailStr metteva in minuscolo solo il dominio dell'utente salvato,
-    # mentre la prenotazione riceveva il testo originale: 403 alla prima
-    # prenotazione, su qualunque database.
-    utente = crea_utente(client, email="mario@Example.com")
-    apri_ore(db, INIZIO)
-
-    res = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": "mario@Example.com",
-        "start_time": iso(INIZIO),
-        "duration_hours": 1,
-        "service_type": "vod_review"
-    })
-
-    assert res.status_code == 200, res.text
-
-
-def test_cliente_che_torna_con_la_maiuscola_prenota_sullo_stesso_account(client, db):
-    # Il telefono mette la maiuscola alla prima lettera: stesso account,
-    # prenotazione riuscita.
-    primo = crea_utente(client, email="mario@example.com")
-    di_nuovo = crea_utente(client, email="Mario@example.com")
-    apri_ore(db, INIZIO)
-
-    res = client.post("/bookings/", json={
-        "user_id": di_nuovo["id"],
-        "email": "Mario@example.com",
-        "start_time": iso(INIZIO),
-        "duration_hours": 1,
-        "service_type": "vod_review"
-    })
-
-    assert di_nuovo["id"] == primo["id"]
-    assert res.status_code == 200, res.text
+# Fino al pezzo 8.3 qui c'erano due test sul confronto fra l'email scritta
+# da un ospite e quella salvata. Quel confronto non esiste più: chi prenota
+# è nel cookie. La regola "ogni email entra in minuscolo" resta per i moduli
+# pubblici e per il login Discord, e la provano
+# tests/test_percorsi_critici_ingresso.py e tests/test_discord_auth.py.
 
 
 # ─── Evento Calendar dopo il commit (voci 11-12) ──────────────
@@ -660,9 +712,7 @@ def test_cliente_che_torna_con_la_maiuscola_prenota_sullo_stesso_account(client,
 def prenota_un_ora(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
-    return client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    return client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
@@ -688,9 +738,7 @@ def test_l_evento_calendar_si_crea_solo_a_prenotazione_salvata(client, db, monke
 
     event.listen(TEST_ENGINE, "commit", registra_commit)
     try:
-        res = client.post("/bookings/", json={
-            "user_id": utente["id"],
-            "email": utente["email"],
+        res = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
             "start_time": iso(INIZIO),
             "duration_hours": 1,
             "service_type": "vod_review"
@@ -784,9 +832,7 @@ def test_la_prenotazione_crea_un_evento_senza_email_note_e_cognome(client, db, m
 
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
-    res = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": utente["email"],
+    res = client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review",

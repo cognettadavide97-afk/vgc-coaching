@@ -1,9 +1,9 @@
 """Schemi Pydantic per le prenotazioni."""
 
-from pydantic import ConfigDict, BaseModel, field_validator
+from pydantic import ConfigDict, BaseModel, Field, field_validator
 from datetime import datetime, timezone
 from typing import Optional, Literal
-from backend.schemas.users import EmailNormalizzata
+from backend.schemas.users import Categoria
 from backend.services.listino_service import SERVICE_LABELS
 
 # Literal al posto di str: un servizio non previsto viene respinto da
@@ -19,16 +19,17 @@ class BookingCreate(BaseModel):
     Non contiene il prezzo: lo calcola il server dalla durata. Accettarlo
     dal client permetterebbe di prenotare a importo arbitrario modificando
     la richiesta.
-    """
-    user_id: int
 
-    # Obbligatoria solo nel flusso senza login, dove è l'unica prova che
-    # `user_id` appartenga davvero a chi sta prenotando (gli id sono
-    # sequenziali e facili da indovinare). Ignorata quando lo studente è
-    # autenticato: in quel caso l'identità viene dal token. Stessa forma
-    # minuscola della registrazione, così il confronto di booking.py:95
-    # non dipende dalle maiuscole digitate (voce 9).
-    email: Optional[EmailNormalizzata] = None
+    Non contiene nemmeno chi prenota: dal pezzo 8.3 il cliente è quello del
+    cookie di login (decisione P3). Fino ad allora c'erano `user_id` ed
+    `email`, l'unica prova di identità di un ospite; il sito dell'8.2 li
+    manda ancora, e come ogni campo sconosciuto vengono ignorati.
+    """
+    # Dal passo 2 del sito, salvati sul profilo (booking.py): vuoti lasciano
+    # quelli che ci sono. 100 caratteri come la colonna users.nome: oltre,
+    # MySQL rifiuterebbe la scrittura con un 500 invece di un 422 leggibile.
+    nome: Optional[str] = Field(default=None, max_length=100)
+    categoria: Optional[Categoria] = None
 
     # Inizio della sessione, uno degli orari di GET /disponibilita/, con il
     # suo fuso. Convertito in UTC naive qui, al confine (CLAUDE.md, Orari).
@@ -55,6 +56,16 @@ class BookingCreate(BaseModel):
     # Proprietà e capienza del pacchetto sono comunque riverificate lato
     # server prima di applicarlo.
     package_id: Optional[int] = None
+
+    @field_validator("nome")
+    @classmethod
+    def nome_senza_spazi(cls, v: Optional[str]) -> Optional[str]:
+        """Toglie gli spazi ai bordi; un nome fatto solo di spazi vale come assente.
+
+        Altrimenti "   " sostituirebbe il nome del profilo con un nome vuoto,
+        che il calendario e le email mostrerebbero così.
+        """
+        return (v or "").strip() or None
 
     @field_validator("start_time")
     @classmethod

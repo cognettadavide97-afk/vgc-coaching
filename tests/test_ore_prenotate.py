@@ -29,8 +29,8 @@ def utente_db(db, email="cliente@example.com"):
 
 
 def prenota(client, utente, inizio, durata=1):
-    res = client.post("/bookings/", json={
-        "user_id": utente.id, "email": utente.email, "start_time": iso(inizio),
+    res = client.post("/bookings/", cookies=studente_cookies(utente.id, utente.email), json={
+        "start_time": iso(inizio),
         "duration_hours": durata, "service_type": "vod_review"
     })
     assert res.status_code == 200, res.text
@@ -149,8 +149,8 @@ def test_la_stessa_ora_non_si_vende_due_volte(client, db):
 
     event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
     try:
-        res = client.post("/bookings/", json={
-            "user_id": utente.id, "email": utente.email, "start_time": iso(INIZIO),
+        res = client.post("/bookings/", cookies=studente_cookies(utente.id, utente.email), json={
+            "start_time": iso(INIZIO),
             "duration_hours": 1, "service_type": "vod_review"
         })
     finally:

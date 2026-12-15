@@ -5,7 +5,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
-- P3 — Prenotare senza login: login obbligatorio, conferma via email, tetto giornaliero o commenti resi onesti (14)
 - P4 — `/docs`, `/redoc` e `/openapi.json` restano pubblici? (21, con la 31)
 - P6a — `User.telefono`: campo nel form pubblico o migrazione che lo rimuove (36)
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
@@ -16,7 +15,6 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 62 — Prenotazioni cancellate contate come le altre: colonna "Sessioni" della lista clienti (`clients.py:49-55`)
   e dashboard (`dashboard.py:31` totale, `:43-46` oggi, `:142` servizi, `:149` clienti nuovi e ricorrenti)
 - [ ] 49 — Input pubblici senza limiti: max_length, a-capo nel nome, token di recensione non ASCII
-- [ ] 14 · R1+R2 — Identità dell'ospite = email pubblica, limite di prenotazioni aggirabile (decisione P3)
 - [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL,
   Healthcheck Path non configurato (30/11: il traffico passa alla nuova versione appena parte, senza chiedere `/health`;
   si imposta dalla dashboard, perché `railway.toml` non è più letto dal 2027-01-01)
@@ -25,13 +23,13 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:149-150` (uno al giorno: è settimanale),
-  `calendar_service.py:111-113` contro `clients.py:117-119`, `models/users.py:14-16` contro `users.py:105-119`,
+  `calendar_service.py:111-113` contro `clients.py:117-119`, `models/users.py:14-16` contro `users.py:109-123`,
   `{used}` che riceve le sessioni residue (`app.js:631`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
-  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:23` e `test_percorsi_critici_ingresso.py:36`; README.md, STATO_PROGETTO.md,
+  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:39`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test
 - [ ] 18 · R12 — Percorsi relativi: il sito non parte se avviato fuori dalla radice
 - [ ] 21 — /docs, /redoc e /openapi.json pubblici (decisione P4)
-- [ ] 31 · C1b — GET /users/ non è chiamato da nessuna pagina (`users.py:57-59`): si fa con la 21
+- [ ] 31 · C1b — GET /users/ non è chiamato da nessuna pagina (`users.py:59-61`): si fa con la 21
 - [ ] 36 · C1d — telefono e attiva: completare o rimuovere (decisioni P6a, P6b)
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
 - [ ] 47 — Riavvio del server a cavallo dell'orario di uno dei 3 job a orario fisso (`scheduler.py:429-463`): l'esecuzione
@@ -39,4 +37,4 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   ritardi sono coperti da `sorveglia_job`
 
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
-Accorpati: 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40 · 44→14.
+Accorpati: 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.

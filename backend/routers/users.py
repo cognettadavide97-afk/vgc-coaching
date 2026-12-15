@@ -1,7 +1,10 @@
 """Endpoint sugli utenti e identità dello studente.
 
-Espone la creazione pubblica dell'utente e, per chi è autenticato via
-Discord, il proprio profilo, storico e pacchetti attivi.
+Per chi è autenticato via Discord espone il proprio profilo, storico e
+pacchetti attivi. Fino al pezzo 8.3 esponeva anche POST /users/, la
+creazione pubblica dell'utente: restituiva il numero di un cliente a
+chiunque ne conoscesse l'email, e con quello si prenotava a suo nome
+(voce 14). Dal login obbligatorio (decisione P3) non serve più.
 
 Qui vivono anche le dependency `get_studente_opzionale` e `get_studente`,
 usate dagli altri router per riconoscere lo studente dal cookie di
@@ -15,11 +18,10 @@ from backend.database import get_db
 from backend.models.users import User
 from backend.models.booking import Booking
 from backend.models.package import Package
-from backend.schemas.users import UserCreate, UserResponse, UserIdResponse
+from backend.schemas.users import UserCreate, UserResponse
 from backend.routers.admin import get_admin
 from backend.services.auth_service import verifica_token_studente
 from backend.services.listino_service import CATALOGO_PACCHETTI
-from backend.rate_limit import limiter
 from typing import List, Optional
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -100,7 +102,9 @@ def get_or_create_user(db: Session, user: UserCreate) -> User:
 
     L'unicità dell'email impedirebbe comunque un secondo inserimento: il
     vincolo viene trasformato in un comportamento utile invece che in un
-    errore. Condivisa con i form di richiesta contatto.
+    errore. La usano i moduli pubblici di consulenza e di richiesta
+    pacchetto (consulenza.py, pacchetti_richieste.py), che non chiedono il
+    login: l'utente trovato o creato non viene mai restituito al chiamante.
     """
     existing = db.query(User).filter(User.email == user.email).first()
     if existing:
@@ -118,17 +122,6 @@ def get_or_create_user(db: Session, user: UserCreate) -> User:
     db.commit()
     db.refresh(db_user)
     return db_user
-
-
-@router.post("/", response_model=UserIdResponse)
-# Endpoint pubblico: il rate limit per IP impedisce la creazione massiva di
-# utenti, e la risposta ridotta evita di rivelare il profilo di un cliente
-# esistente a chi ne indovini l'email.
-@limiter.limit("5/minute")
-def create_user(request: Request, user: UserCreate, db: Session = Depends(get_db)):
-    # `request` non è usato nel corpo, ma slowapi lo richiede in firma per
-    # identificare il chiamante.
-    return get_or_create_user(db, user)
 
 
 @router.get("/pacchetti-attivi")

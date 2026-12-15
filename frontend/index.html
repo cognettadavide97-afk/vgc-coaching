@@ -225,7 +225,9 @@
             <form id="booking-form">
                 <div class="form-group">
                     <label for="nome" data-i18n="label_full_name">Full name *</label>
-                    <input type="text" id="nome" placeholder="Ash Ketchum" required>
+                    <!-- 100 caratteri come la colonna users.nome: oltre, il server
+                         risponderebbe 422 con un messaggio che parla dell'email (pezzo 8.3). -->
+                    <input type="text" id="nome" placeholder="Ash Ketchum" maxlength="100" required>
                 </div>
 
                 <!-- In sola lettura: è l'email dell'account Discord, letta dal

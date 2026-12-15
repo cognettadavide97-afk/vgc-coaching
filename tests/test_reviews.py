@@ -7,23 +7,24 @@
 from datetime import datetime
 
 from backend.models.booking import Booking
+from backend.models.users import User
 from backend.services.auth_service import crea_token
-from conftest import apri_ore, iso
+from conftest import apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 12, 0, 0)
 
 
 def crea_prenotazione_con_token(client, db, nome="Mario Rossi", email="mario@example.com"):
-    utente = client.post("/users/", json={
-        "nome": nome, "email": email, "categoria": "senior",
-        "discord_tag": None, "telefono": None
-    }).json()
+    # Il cliente nasce nel database, come dopo il primo login Discord: fino
+    # al pezzo 8.3 lo creava POST /users/, tolto con il login obbligatorio.
+    utente = User(nome=nome, email=email, categoria="senior")
+    db.add(utente)
+    db.commit()
+    db.refresh(utente)
 
     apri_ore(db, INIZIO)
 
-    prenotazione = client.post("/bookings/", json={
-        "user_id": utente["id"],
-        "email": email,
+    prenotazione = client.post("/bookings/", cookies=studente_cookies(utente.id, utente.email), json={
         "start_time": iso(INIZIO),
         "duration_hours": 1,
         "service_type": "vod_review"
