@@ -14,10 +14,6 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
 - [ ] 62 — Prenotazioni cancellate contate come le altre: colonna "Sessioni" della lista clienti (`clients.py:49-55`)
   e dashboard (`dashboard.py:31` totale, `:43-46` oggi, `:142` servizi, `:149` clienti nuovi e ricorrenti)
-- [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL,
-  Healthcheck Path non configurato (30/11: il traffico passa alla nuova versione appena parte, senza chiedere `/health`;
-  si imposta dalla dashboard, perché `railway.toml` non è più letto dal 2027-01-01)
-  (proxy TCP spento, verificato il 2026-11-12: si accende solo per una misura e si rispegne)
 - [ ] 35 — Scope Google Calendar ridotto a calendar.events (`calendar_service.py:28`, serve riautorizzare). Dal pezzo 4
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:

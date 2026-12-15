@@ -75,7 +75,7 @@ CREDENZIALI_SORVEGLIATE = (
         sonda=verifica_credenziali_gmail,
         cosa_si_ferma="L'invio email (conferme, promemoria, richieste recensione) è FERMO.",
         come_si_ripara="Rifai l'autorizzazione con `python scripts/reauth_gmail.py`, "
-                       "poi aggiorna GMAIL_REFRESH_TOKEN su Railway (entrambi i servizi).",
+                       "poi aggiorna GMAIL_REFRESH_TOKEN su Railway (solo sul servizio dell'app).",
     ),
     CredenzialeSorvegliata(
         nome="Drive",
@@ -83,7 +83,7 @@ CREDENZIALI_SORVEGLIATE = (
         cosa_si_ferma="Il backup del database su Google Drive NON può essere caricato: "
                       "alla prossima esecuzione il database resterà senza copia recente.",
         come_si_ripara="Rifai l'autorizzazione con `python scripts/reauth_drive.py`, "
-                       "poi aggiorna DRIVE_REFRESH_TOKEN su Railway (entrambi i servizi).",
+                       "poi aggiorna DRIVE_REFRESH_TOKEN su Railway (solo sul servizio dell'app).",
     ),
     CredenzialeSorvegliata(
         nome="Calendar",
