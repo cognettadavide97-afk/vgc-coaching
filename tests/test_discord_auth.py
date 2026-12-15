@@ -78,6 +78,18 @@ def test_callback_con_state_diverso_dal_cookie_viene_rifiutato(client, db, monke
     assert db.query(User).count() == 0
 
 
+def test_callback_con_state_non_ascii_viene_rifiutato(client, db, monkeypatch):
+    """Voce 49, pezzo 9.1: uno state con caratteri non ASCII dava un 500
+    (compare_digest su due str accetta solo ASCII) invece del ritorno al sito."""
+    finge_scambio_discord(monkeypatch)
+    client.get("/auth/discord/login", follow_redirects=False)
+
+    res = client.get("/auth/discord/callback?code=abc&state=stàte", follow_redirects=False)
+
+    assert res.headers["location"] == "/?discord_error=1"
+    assert db.query(User).count() == 0
+
+
 def test_callback_con_state_corretto_completa_il_login(client, db, monkeypatch):
     finge_scambio_discord(monkeypatch, discord_id="42", email="nuovo@example.com", username="nuovostudente")
 

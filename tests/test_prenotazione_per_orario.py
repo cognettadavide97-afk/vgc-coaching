@@ -131,6 +131,15 @@ def test_un_orario_senza_fuso_viene_respinto(client, db):
     assert res.status_code == 422
 
 
+def test_un_orario_fuori_dal_calendario_viene_respinto(client, db):
+    """Voce 49, pezzo 9.1: l'anno 1 con un'ora di fuso cade, in UTC, prima
+    del primo giorno che Python sa rappresentare. La conversione sollevava
+    OverflowError, che Pydantic non traduce in 422: era un 500."""
+    res = prenota(client, utente_db(db), start_time="0001-01-01T00:00:00+01:00")
+
+    assert res.status_code == 422
+
+
 def test_senza_orario_la_prenotazione_viene_respinta(client, db):
     apri_ore(db, LUNEDI_15)
 

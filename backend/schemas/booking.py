@@ -74,10 +74,18 @@ class BookingCreate(BaseModel):
 
         Un orario senza fuso ("2026-12-01T18:00") è ambiguo: ora italiana o
         UTC? Gli orari di GET /disponibilita/ il fuso lo portano sempre.
+
+        Un orario ai bordi del calendario ("0001-01-01T00:00:00+01:00")
+        cade, in UTC, fuori dagli anni che Python sa rappresentare: la
+        conversione solleva OverflowError, che Pydantic non traduce in un
+        422 come fa con ValueError. Era un 500 (pezzo 9.1, voce 49).
         """
         if v.tzinfo is None:
             raise ValueError("start_time must include a timezone offset")
-        return v.astimezone(timezone.utc).replace(tzinfo=None)
+        try:
+            return v.astimezone(timezone.utc).replace(tzinfo=None)
+        except OverflowError:
+            raise ValueError("start_time is out of range")
 
 
 class BookingResponse(BaseModel):

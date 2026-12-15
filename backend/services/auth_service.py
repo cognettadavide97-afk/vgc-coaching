@@ -30,10 +30,18 @@ def verifica_credenziali(username: str, password: str) -> bool:
     """Verifica le credenziali di accesso al pannello di amministrazione."""
     if username != ADMIN_USERNAME or not ADMIN_PASSWORD_HASH:
         return False
+    # bcrypt lavora sui primi 72 byte: le versioni vecchie tagliavano il
+    # resto in silenzio, la 5 solleva ValueError, che era un 500 (pezzo 9.1,
+    # voce 49). Rifiutarla non chiude fuori nessuno: con bcrypt 5 un hash
+    # nasce solo da al massimo 72 byte, e una password più lunga non
+    # entrava già prima, con un 500 al posto del 401.
+    password_in_byte = password.encode("utf-8")
+    if len(password_in_byte) > 72:
+        return False
     # bcrypt.checkpw riapplica alla password ricevuta il sale contenuto
     # nell'hash salvato e confronta i risultati: l'hash non viene mai
     # invertito.
-    return bcrypt.checkpw(password.encode("utf-8"), ADMIN_PASSWORD_HASH.encode("utf-8"))
+    return bcrypt.checkpw(password_in_byte, ADMIN_PASSWORD_HASH.encode("utf-8"))
 
 
 def crea_token(username: str) -> str:

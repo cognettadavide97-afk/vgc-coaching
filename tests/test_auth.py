@@ -74,6 +74,16 @@ def test_login_con_username_sbagliato_viene_rifiutato(client, monkeypatch):
     assert res.status_code == 401
 
 
+def test_login_con_password_oltre_72_byte_viene_rifiutato(client, monkeypatch):
+    """Voce 49, pezzo 9.1: bcrypt 5 solleva ValueError oltre i 72 byte,
+    e con lo username giusto il login rispondeva 500 invece di 401."""
+    configura_admin(monkeypatch)
+
+    res = client.post("/admin/login", data={"username": "coach", "password": "x" * 73})
+
+    assert res.status_code == 401
+
+
 def test_login_negato_se_lhash_non_e_configurato(client, monkeypatch):
     """Un deploy senza ADMIN_PASSWORD_HASH non deve diventare un pannello aperto.
 

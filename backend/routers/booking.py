@@ -365,7 +365,12 @@ def lascia_recensione(request: Request, booking_id: int, recensione: ReviewCreat
 
     # compare_digest e non ==: il confronto a tempo costante non rivela
     # quanti caratteri iniziali coincidono, chiudendo un attacco a tempo.
-    if not booking.review_token or not secrets.compare_digest(recensione.token, booking.review_token):
+    # Su byte e non su str: con due str accetta solo caratteri ASCII, e un
+    # link alterato con una lettera accentata dava un 500 invece del 403
+    # (pezzo 9.1, voce 49).
+    if not booking.review_token or not secrets.compare_digest(
+        recensione.token.encode(), booking.review_token.encode()
+    ):
         raise HTTPException(status_code=403, detail="link_non_valido")
 
     esistente = db.query(Review).filter(Review.booking_id == booking_id).first()

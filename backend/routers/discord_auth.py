@@ -94,9 +94,11 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
 
     # Verifica anti-CSRF: lo state restituito deve coincidere con quello
     # salvato nel cookie. Assenza o mancata corrispondenza indicano una
-    # richiesta che non è passata da /login su questo browser.
+    # richiesta che non è passata da /login su questo browser. Il confronto
+    # è fra byte: con due str compare_digest accetta solo caratteri ASCII,
+    # e uno state alterato dava un 500 (pezzo 9.1, voce 49).
     cookie_state = request.cookies.get(STATE_COOKIE)
-    if not state or not cookie_state or not secrets.compare_digest(state, cookie_state):
+    if not state or not cookie_state or not secrets.compare_digest(state.encode(), cookie_state.encode()):
         response = RedirectResponse("/?discord_error=1")
         response.delete_cookie(STATE_COOKIE)
         return response

@@ -62,6 +62,22 @@ def test_recensione_con_token_sbagliato_viene_rifiutata(client, db):
     assert res.json()["detail"] == "link_non_valido"
 
 
+def test_token_con_caratteri_non_ascii_viene_rifiutato_come_link_non_valido(client, db):
+    """
+    Voce 49, pezzo 9.1: compare_digest su due str accetta solo caratteri
+    ASCII, e un link alterato con una lettera accentata dava un 500. La
+    pagina recensione.html tratta come definitivo solo link_non_valido.
+    """
+    prenotazione, _token_vero = crea_prenotazione_con_token(client, db)
+
+    res = client.post(f"/bookings/{prenotazione['id']}/recensione", json={
+        "token": "tokèn-alterato", "voto": 5
+    })
+
+    assert res.status_code == 403
+    assert res.json()["detail"] == "link_non_valido"
+
+
 def test_doppia_recensione_rifiutata(client, db):
     prenotazione, token = crea_prenotazione_con_token(client, db)
     client.post(f"/bookings/{prenotazione['id']}/recensione", json={"token": token, "voto": 4})
