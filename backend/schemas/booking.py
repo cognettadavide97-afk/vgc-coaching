@@ -1,9 +1,9 @@
 """Schemi Pydantic per le prenotazioni."""
 
-from pydantic import ConfigDict, BaseModel, field_validator
+from pydantic import ConfigDict, BaseModel, Field, field_validator
 from datetime import datetime, timezone
 from typing import Optional, Literal
-from backend.schemas.users import Categoria, NomeCliente
+from backend.schemas.users import Categoria, NomeCliente, TestoLibero
 from backend.services.listino_service import SERVICE_LABELS
 
 # Literal al posto di str: un servizio non previsto viene respinto da
@@ -49,9 +49,12 @@ class BookingCreate(BaseModel):
     # e aggiungere una durata non è un cambio di prezzo.
     duration_hours: Literal[1, 2] = 1
     service_type: ServiceType
-    note_cliente: Optional[str] = None
-    vod_link: Optional[str] = None
-    replay_code: Optional[str] = None
+    note_cliente: Optional[TestoLibero] = None
+    # Sotto le colonne (500 e 400), secondo l'uso reale (pezzo 9.3b, decisione
+    # del 15/12): un link VOD sta sotto i 200 caratteri, i tre link completi
+    # di un best of 3 su Showdown sotto i 400.
+    vod_link: Optional[str] = Field(default=None, max_length=200)
+    replay_code: Optional[str] = Field(default=None, max_length=400)
 
     # Se valorizzato, la sessione scala un credito da un pacchetto attivo.
     # Proprietà e capienza del pacchetto sono comunque riverificate lato

@@ -14,7 +14,8 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
 - [ ] 62 — Prenotazioni cancellate contate come le altre: colonna "Sessioni" della lista clienti (`clients.py:49-55`)
   e dashboard (`dashboard.py:31` totale, `:43-46` oggi, `:142` servizi, `:149` clienti nuovi e ricorrenti)
-- [ ] 49 — Input pubblici senza limiti: max_length, a-capo nel nome, token di recensione non ASCII
+- [ ] 49 — Embed Discord dei moduli senza login: link mascherati `[testo](url)` non neutralizzati, e la coda
+  "(continua nel pannello)" di `_anteprima` è falsa (note e messaggi non stanno nel pannello). Resta il pezzo 9.4
 - [ ] 53 — Railway: variabili sul solo servizio app, GMAIL_HEALTHCHECK_INTERVAL_HOURS, https, MYSQL_PUBLIC_URL,
   Healthcheck Path non configurato (30/11: il traffico passa alla nuova versione appena parte, senza chiedere `/health`;
   si imposta dalla dashboard, perché `railway.toml` non è più letto dal 2027-01-01)

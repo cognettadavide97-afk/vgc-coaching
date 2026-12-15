@@ -4,16 +4,17 @@ Solo `Create`: l'endpoint risponde con un messaggio fisso e non restituisce
 una risorsa, quindi non serve uno schema di risposta.
 """
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
-from backend.schemas.users import NomeCliente
+from backend.schemas.users import EmailCliente, NomeCliente, TestoLibero
 
 
 class ConsulenzaCreate(BaseModel):
     nome: NomeCliente
-    email: EmailStr
-    discord_tag: Optional[str] = None
-    messaggio: Optional[str] = None
+    email: EmailCliente
+    # 100 come la colonna users.discord_tag (pezzo 9.3b).
+    discord_tag: Optional[str] = Field(default=None, max_length=100)
+    messaggio: Optional[TestoLibero] = None
 
     @field_validator("discord_tag")
     @classmethod

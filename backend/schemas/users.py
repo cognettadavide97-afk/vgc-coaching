@@ -43,6 +43,22 @@ def _nome_su_una_riga(v: str) -> str:
 # un 500, non un 422.
 NomeCliente = Annotated[str, Field(max_length=100), AfterValidator(_nome_su_una_riga)]
 
+# Email dei moduli pubblici (pezzo 9.3b, voce 49): 100 caratteri come la
+# colonna users.email. EmailStr ne accetta fino a 254, e oltre i 100 MySQL
+# rifiutava la scrittura (1406) con un 500. Il limite sta fuori da
+# EmailNormalizzata, quindi si controlla dopo il minuscolo: "İ" in
+# minuscolo diventa due caratteri, e un'email di 58 arrivava a 104.
+EmailCliente = Annotated[EmailNormalizzata, Field(max_length=100)]
+
+# Testo libero del cliente: note della prenotazione, messaggio di consulenza
+# e pacchetto, commento della recensione (pezzo 9.3b, voce 49). Note e
+# commento stanno in colonne TEXT, che tengono 65535 byte: oltre, MySQL
+# rifiutava la scrittura (1406) con un 500. Il messaggio non ha colonna, il
+# limite lì è contro l'abuso. 2000 è un limite d'uso, non tecnico (decisione
+# del 15/12): un team Showdown completo è di circa 1100 caratteri, e di
+# solito arriva come link pokepaste.
+TestoLibero = Annotated[str, Field(max_length=2000)]
+
 
 class UserCreate(BaseModel):
     """Dati accettati per creare (o ritrovare) un utente."""

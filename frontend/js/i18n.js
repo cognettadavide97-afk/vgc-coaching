@@ -92,6 +92,7 @@ const TRANSLATIONS = {
         generic_error: 'An error occurred. Please try again.',
         // Messaggi decisi dal sito, non dal server (vedi leggiErrore in fondo al file).
         invalid_data_error: 'Please check the details you entered (for example the email).',
+        text_too_long_error: 'One of the texts you wrote is too long: please shorten it and try again.',
         too_many_requests_error: 'Too many requests: please try again in a minute.',
         packages_check_failed: "We couldn't check your packages: if you have one, reload the page before confirming.",
         bookings_load_failed: "Your bookings couldn't be loaded: please reload the page.",
@@ -263,6 +264,7 @@ const TRANSLATIONS = {
         email_from_discord: 'Le conferme arrivano a questo indirizzo, preso dal tuo account Discord al primo accesso.',
         generic_error: 'Si è verificato un errore. Riprova.',
         invalid_data_error: "Controlla i dati inseriti (per esempio l'email).",
+        text_too_long_error: 'Uno dei testi che hai scritto è troppo lungo: accorcialo e riprova.',
         too_many_requests_error: 'Troppe richieste: riprova tra un minuto.',
         packages_check_failed: 'Non è stato possibile verificare i tuoi pacchetti: se ne hai uno, ricarica la pagina prima di confermare.',
         bookings_load_failed: 'Non è stato possibile caricare le tue prenotazioni: ricarica la pagina.',
@@ -389,9 +391,16 @@ function tf(chiave, valori) {
 async function leggiErrore(res) {
     // 429 viene dal limitatore delle richieste (slowapi), che non usa
     // detail; un 422 senza codice è la validazione di FastAPI, che rifiuta
-    // un dato del modulo: quasi sempre un'email scritta male.
+    // un dato del modulo: un'email scritta male, oppure (dal pezzo 9.3b) un
+    // testo oltre il limite dello schema. Il secondo caso Pydantic lo segnala
+    // con type "string_too_long", e ha il suo messaggio: "controlla l'email"
+    // porterebbe fuori strada chi ha scritto note troppo lunghe. Un'email
+    // troppo lunga dà invece type "too_long", e il messaggio dell'email.
     if (res.status === 429) return { codice: null, messaggio: t('too_many_requests_error') };
     const { detail } = await res.json().catch(() => ({}));
+    if (Array.isArray(detail) && detail.some(e => e.type === 'string_too_long')) {
+        return { codice: null, messaggio: t('text_too_long_error') };
+    }
     if (typeof detail !== 'string') {
         return { codice: null, messaggio: t(res.status === 422 ? 'invalid_data_error' : 'generic_error') };
     }

@@ -4,18 +4,19 @@ Solo `Create`: la richiesta è un semplice contatto, il pacchetto vero viene
 creato in seguito dall'amministratore.
 """
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from backend.schemas.package import TipoPacchetto
-from backend.schemas.users import NomeCliente
+from backend.schemas.users import EmailCliente, NomeCliente, TestoLibero
 
 
 class PacchettoRichiestaCreate(BaseModel):
     nome: NomeCliente
-    email: EmailStr
-    discord_tag: Optional[str] = None
+    email: EmailCliente
+    # 100 come la colonna users.discord_tag (pezzo 9.3b).
+    discord_tag: Optional[str] = Field(default=None, max_length=100)
     tipo: TipoPacchetto
-    messaggio: Optional[str] = None
+    messaggio: Optional[TestoLibero] = None
 
     @field_validator("discord_tag")
     @classmethod

@@ -3,12 +3,13 @@
 from pydantic import ConfigDict, BaseModel, Field
 from datetime import datetime
 from typing import Optional
+from backend.schemas.users import TestoLibero
 
 
 class ReviewCreate(BaseModel):
     token: str  # confrontato con Booking.review_token per autorizzare l'invio
     voto: int = Field(ge=1, le=5)
-    commento: Optional[str] = None
+    commento: Optional[TestoLibero] = None
 
 
 class ReviewResponse(BaseModel):

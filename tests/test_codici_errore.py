@@ -70,3 +70,13 @@ def test_la_pagina_recensione_traduce_i_suoi_testi():
     script = (RADICE / "frontend" / "js" / "recensione.js").read_text(encoding="utf-8")
     assert not re.search(r"""(alert|mostraEsito)\(\s*['"`]""", script)
     assert not re.search(r"""textContent\s*=\s*['"`]""", script)
+
+
+def test_il_testo_troppo_lungo_ha_il_suo_messaggio_in_entrambe_le_lingue():
+    # Pezzo 9.3b, voce 49: un 422 senza codice diventa "controlla i dati (per
+    # esempio l'email)", fuorviante per delle note troppo lunghe. leggiErrore
+    # riconosce il tipo d'errore di Pydantic e usa una chiave sua.
+    testo = (RADICE / "frontend" / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert "string_too_long" in testo
+    for lingua, dizionario in _dizionari_i18n().items():
+        assert "text_too_long_error:" in dizionario, lingua
