@@ -88,7 +88,13 @@ def _invia_via_gmail(destinatario: str, oggetto: str, corpo_html: str):
     messaggio = EmailMessage()
     messaggio["From"] = EMAIL_MITTENTE
     messaggio["To"] = destinatario
-    messaggio["Subject"] = oggetto
+    # L'oggetto è un header: Python rifiuta un header con un a-capo o un
+    # altro separatore di riga, e l'email non partiva. Ci finisce il nome
+    # del cliente. split() senza argomenti divide su ogni spazio bianco,
+    # anche quelli rari (\x85,  , \x1c): qui, in un punto solo, vale
+    # per ogni email e per i nomi salvati prima dei controlli sull'ingresso
+    # (pezzo 9.2, voce 49).
+    messaggio["Subject"] = " ".join(oggetto.split())
     messaggio.set_content("Questa email richiede un client che supporta l'HTML per essere visualizzata correttamente.")
     messaggio.add_alternative(corpo_html, subtype="html")
 

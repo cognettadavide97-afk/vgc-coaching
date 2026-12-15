@@ -133,3 +133,20 @@ def test_lista_admin_filtra_per_stato_approvazione(client, db):
 def test_admin_endpoints_richiedono_login(client, db):
     res = client.get("/admin/recensioni")
     assert res.status_code == 401
+
+
+def test_la_vetrina_mostra_il_solo_nome_anche_con_un_a_capo_salvato(client, db):
+    """
+    Voce 49, pezzo 9.2: split(" ") divideva solo sugli spazi, e un nome
+    salvato come "Mario\nRossi" (prima dei controlli sull'ingresso) usciva
+    intero, cognome compreso. split() divide su ogni spazio bianco, come
+    nell'evento del calendario (calendar_service.py).
+    """
+    prenotazione, token = crea_prenotazione_con_token(client, db, nome="Mario\nRossi")
+    recensione = client.post(f"/bookings/{prenotazione['id']}/recensione", json={"token": token, "voto": 5}).json()
+    headers = {"Authorization": f"Bearer {crea_token('admin')}"}
+    client.patch(f"/admin/recensioni/{recensione['id']}", headers=headers, json={"approvata": True})
+
+    pubbliche = client.get("/bookings/recensioni/pubbliche").json()
+
+    assert pubbliche[0]["nome_cliente"] == "Mario"

@@ -339,8 +339,11 @@ def recensioni_pubbliche(db: Session = Depends(get_db)):
             "id": r.id,
             "voto": r.voto,
             "commento": r.commento,
-            # Solo il nome di battesimo.
-            "nome_cliente": r.booking.user.nome.split(" ")[0],
+            # Solo il nome di battesimo. split() e non split(" "): divide su
+            # ogni spazio bianco, e un nome salvato come "Mario\nRossi" usciva
+            # intero (pezzo 9.2, voce 49). Il ripiego regge un nome vuoto,
+            # come in calendar_service.py.
+            "nome_cliente": (r.booking.user.nome.split() or [r.booking.user.nome])[0],
             "created_at": r.created_at
         }
         for r in recensioni

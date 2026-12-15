@@ -1,9 +1,9 @@
 """Schemi Pydantic per le prenotazioni."""
 
-from pydantic import ConfigDict, BaseModel, Field, field_validator
+from pydantic import ConfigDict, BaseModel, field_validator
 from datetime import datetime, timezone
 from typing import Optional, Literal
-from backend.schemas.users import Categoria
+from backend.schemas.users import Categoria, NomeCliente
 from backend.services.listino_service import SERVICE_LABELS
 
 # Literal al posto di str: un servizio non previsto viene respinto da
@@ -26,9 +26,10 @@ class BookingCreate(BaseModel):
     manda ancora, e come ogni campo sconosciuto vengono ignorati.
     """
     # Dal passo 2 del sito, salvati sul profilo (booking.py): vuoti lasciano
-    # quelli che ci sono. 100 caratteri come la colonna users.nome: oltre,
+    # quelli che ci sono. NomeCliente (schemas/users.py) tiene il nome su
+    # una riga e entro i 100 caratteri della colonna users.nome: oltre,
     # MySQL rifiuterebbe la scrittura con un 500 invece di un 422 leggibile.
-    nome: Optional[str] = Field(default=None, max_length=100)
+    nome: Optional[NomeCliente] = None
     categoria: Optional[Categoria] = None
 
     # Inizio della sessione, uno degli orari di GET /disponibilita/, con il
@@ -57,15 +58,19 @@ class BookingCreate(BaseModel):
     # server prima di applicarlo.
     package_id: Optional[int] = None
 
-    @field_validator("nome")
+    @field_validator("nome", mode="before")
     @classmethod
     def nome_senza_spazi(cls, v: Optional[str]) -> Optional[str]:
         """Toglie gli spazi ai bordi; un nome fatto solo di spazi vale come assente.
 
         Altrimenti "   " sostituirebbe il nome del profilo con un nome vuoto,
-        che il calendario e le email mostrerebbero così.
+        che il calendario e le email mostrerebbero così. Gira prima di
+        NomeCliente (mode="before"), che un nome vuoto lo rifiuterebbe: qui
+        è facoltativo, nei moduli di consulenza e pacchetto no (pezzo 9.2).
         """
-        return (v or "").strip() or None
+        if not isinstance(v, str):
+            return v
+        return v.strip() or None
 
     @field_validator("start_time")
     @classmethod

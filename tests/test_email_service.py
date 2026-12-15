@@ -7,6 +7,8 @@
 # cattura solo l'HTML costruito, senza mandare nessuna email vera — stesso
 # principio delle integrazioni finte in tests/conftest.py.
 
+import pytest
+
 import backend.services.email_service as email_service
 
 HTML_MALEVOLO = '<a href="http://sito-malevolo.example">clicca qui</a>'
@@ -92,6 +94,36 @@ def test_nome_cliente_con_html_viene_escapato_in_email_al_cliente(monkeypatch):
 
     assert "<i>Rossi</i>" not in catturato["corpo"]
     assert "&lt;i&gt;Rossi&lt;/i&gt;" in catturato["corpo"]
+
+
+@pytest.mark.parametrize("separatore", ["\n", "\r\n", "\t", "\x85", " ", "\x1c"])
+def test_un_a_capo_nel_nome_non_blocca_l_email_al_coach(monkeypatch, separatore):
+    """
+    Voce 49, pezzo 9.2: l'oggetto è un header, e Python rifiuta un header
+    con un a-capo o un altro separatore di riga: l'email al coach non
+    partiva. Copre anche i nomi salvati prima dei controlli sull'ingresso.
+    Gmail è finto: si costruisce il messaggio vero e se ne rilegge l'oggetto.
+    """
+    import base64
+    from email import message_from_bytes, policy
+
+    inviati = []
+
+    class GmailFinto:
+        def users(self): return self
+        def messages(self): return self
+        def execute(self): return None
+        def send(self, userId, body):
+            inviati.append(body["raw"])
+            return self
+
+    monkeypatch.setattr(email_service, "credenziali_oauth_google", lambda *a: None)
+    monkeypatch.setattr(email_service, "build", lambda *a, **k: GmailFinto())
+
+    email_service._invia_via_gmail("coach@example.com", f"Nuova prenotazione — Mario{separatore}Rossi", "<p>ciao</p>")
+
+    messaggio = message_from_bytes(base64.urlsafe_b64decode(inviati[0]), policy=policy.default)
+    assert messaggio["Subject"] == "Nuova prenotazione — Mario Rossi"
 
 
 # --- Sonda condivisa delle credenziali Google --------------------------

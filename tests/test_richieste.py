@@ -71,3 +71,48 @@ def test_richiedi_pacchetto_tipo_non_valido_viene_rifiutato(client, db):
         "tipo": "non-esiste"
     })
     assert res.status_code == 422
+
+
+# ─── NOME E TAG (pezzo 9.2, voce 49) ──────────────────────────
+# Il nome va nell'oggetto dell'email al coach, un header in cui Python
+# rifiuta gli a-capo: l'email non partiva. Dal sito non arriva (campo su una
+# riga, spazi ai bordi tolti da app.js), da una richiesta diretta sì.
+
+def test_un_a_capo_nel_nome_della_consulenza_diventa_uno_spazio(client, db):
+    res = client.post("/consulenze/", json={"nome": "Mario\nRossi", "email": "mario.acapo@example.com"})
+
+    assert res.status_code == 200, res.text
+    assert db.query(User).filter(User.email == "mario.acapo@example.com").one().nome == "Mario Rossi"
+
+
+def test_un_a_capo_nel_nome_della_richiesta_pacchetto_diventa_uno_spazio(client, db):
+    res = client.post("/pacchetti-richieste/", json={
+        "nome": "Mario\r\nRossi", "email": "mario.acapo@example.com", "tipo": "intro"
+    })
+
+    assert res.status_code == 200, res.text
+    assert db.query(User).filter(User.email == "mario.acapo@example.com").one().nome == "Mario Rossi"
+
+
+def test_un_nome_di_soli_spazi_viene_rifiutato(client, db):
+    # Il nome è obbligatorio nei due moduli: "   " non è un nome, e un campo
+    # vuoto nell'embed Discord farebbe rifiutare l'intero messaggio.
+    consulenza = client.post("/consulenze/", json={"nome": "   ", "email": "vuoto@example.com"})
+    pacchetto = client.post("/pacchetti-richieste/", json={"nome": "\n\t", "email": "vuoto@example.com", "tipo": "intro"})
+
+    assert consulenza.status_code == 422
+    assert pacchetto.status_code == 422
+    assert db.query(User).count() == 0
+
+
+def test_un_tag_discord_di_soli_spazi_vale_come_assente(client, db, monkeypatch):
+    # Assente, l'embed mostra "non specificato"; di soli spazi arrivava così
+    # a Discord, che rifiuta un campo vuoto.
+    import backend.routers.consulenza as consulenza_router
+    a_discord = []
+    monkeypatch.setattr(consulenza_router, "invia_richiesta_consulenza_discord", lambda **kw: a_discord.append(kw))
+
+    res = client.post("/consulenze/", json={"nome": "Luigi", "email": "luigi.tag@example.com", "discord_tag": "   "})
+
+    assert res.status_code == 200, res.text
+    assert a_discord[0]["discord_tag"] is None

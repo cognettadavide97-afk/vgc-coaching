@@ -245,6 +245,21 @@ def test_nome_vuoto_e_categoria_assente_lasciano_quelli_salvati(client, db):
     assert profilo.categoria == "senior"
 
 
+def test_un_a_capo_nel_nome_diventa_uno_spazio(client, db):
+    """
+    Voce 49, pezzo 9.2: il nome finisce nell'oggetto dell'email al coach, un
+    header in cui Python rifiuta gli a-capo, e l'email non partiva. Dal
+    sito non arriva (il campo è su una riga), da una richiesta diretta sì.
+    """
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+
+    res = prenota_con_profilo(client, utente, nome="Mario\nRossi")
+
+    assert res.status_code == 200, res.text
+    assert db.query(User).filter(User.id == utente["id"]).one().nome == "Mario Rossi"
+
+
 def test_categoria_inventata_respinta(client, db):
     utente = crea_utente(client)
     apri_ore(db, INIZIO)
