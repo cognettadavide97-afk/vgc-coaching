@@ -10,10 +10,6 @@ Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 - P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 67 — XSS memorizzato nel pannello dal link VOD: `renderVodLink` (`admin.js:291-299`) mette in `href="..."` il
-  risultato di `escapeHtml`, che non sfugge le virgolette (`:280-281`). Un cliente con un account Discord qualsiasi
-  prenota con `https://x" onmouseover="..."`: il codice gira nel pannello e legge il token admin (`:12`). Trovato il
-  15/12 nell'analisi della 49; misura facoltativa dei `vod_link` già salvati con apici (proxy, voce 53)
 - [ ] 20 · R14 — Due formati di data e due fusi orari nel pannello: note (`admin.js:681`) e pacchetti (`:817`) in UTC
   grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
 - [ ] 62 — Prenotazioni cancellate contate come le altre: colonna "Sessioni" della lista clienti (`clients.py:49-55`)

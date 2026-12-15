@@ -278,12 +278,18 @@ function escapeHtml(str) {
     // molti di questi valori (nome, note, link, codici) sono compilati dal
     // pubblico senza autenticazione.
     //
-    // Attenzione: è adatta al contenuto di un elemento, non a costruire
-    // attributi o codice. Non protegge apici e backslash.
+    // textContent → innerHTML sfugge solo <, > e &: basta dentro un elemento,
+    // non dentro un attributo, dove sono le virgolette a chiudere il valore.
+    // Fino al pezzo 9.0 (voce 67) era così, e renderVodLink metteva il link
+    // del cliente in href="...": `https://x" onmouseover="..."` chiudeva
+    // l'attributo e ne apriva un altro con del codice, eseguito nel pannello
+    // con il token admin a portata. Ora sfugge anche " e ', e va bene in un
+    // attributo tra virgolette. Resta inadatta a costruire codice (un
+    // onclick, uno <script>): lì non si mette testo del pubblico.
     if (!str) return '';
     const div = document.createElement('div');
     div.textContent = str;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // mostra il link VOD come anchor cliccabile solo se è davvero un URL http/https,
