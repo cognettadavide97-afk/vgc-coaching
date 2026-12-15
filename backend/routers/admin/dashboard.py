@@ -28,7 +28,10 @@ def dashboard(
     quelle non ancora approvate: è un dato interno, diverso da quello
     mostrato nella vetrina pubblica.
     """
-    totale_prenotazioni = db.query(Booking).count()
+    # Una cancellata resta come riga con il suo stato: senza il filtro
+    # gonfiava totale e "oggi" (voce 62). Il no-show conta: era una
+    # prenotazione vera, e ha il suo riquadro nel tasso delle analytics.
+    totale_prenotazioni = db.query(Booking).filter(Booking.status != "cancelled").count()
 
     # "Oggi" è il giorno solare italiano, non quello del server: i confini
     # si calcolano in ora locale e si convertono in UTC per il confronto.
@@ -41,6 +44,7 @@ def dashboard(
     # Sull'orario della prenotazione, senza join con slots: dal pezzo 4.3 la
     # prenotazione sa da sé quando avviene.
     prenotazioni_oggi = db.query(Booking).filter(
+        Booking.status != "cancelled",
         Booking.start_time >= oggi_utc_inizio,
         Booking.start_time < oggi_utc_fine
     ).count()
@@ -139,14 +143,17 @@ def analytics(
         if p.status == "confirmed" and chiave_mese in sessioni_per_mese:
             sessioni_per_mese[chiave_mese] += 1
 
-        servizi_conteggio[p.service_type] = servizi_conteggio.get(p.service_type, 0) + 1
-
         if p.status == "no_show":
             no_show_count += 1
         elif p.status == "confirmed" and p.start_time < ora_utc:
             confirmed_passate_count += 1
 
-        prenotazioni_per_utente[p.user_id] = prenotazioni_per_utente.get(p.user_id, 0) + 1
+        # Servizi e clienti nuovi/ricorrenti non contano le cancellate: chi
+        # prenota e poi cancella non ha chiesto quel servizio, e risultava
+        # "ricorrente" con una sola sessione vera (voce 62).
+        if p.status != "cancelled":
+            servizi_conteggio[p.service_type] = servizi_conteggio.get(p.service_type, 0) + 1
+            prenotazioni_per_utente[p.user_id] = prenotazioni_per_utente.get(p.user_id, 0) + 1
 
     # L'incasso non esce dal ciclo: comprende i pacchetti, che non sono
     # prenotazioni, e solo le sessioni già svolte (definizione unica in

@@ -12,8 +12,6 @@ Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
 - [ ] 20 · R14 — Due formati di data e due fusi orari nel pannello: note (`admin.js:681`) e pacchetti (`:817`) in UTC
   grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
-- [ ] 62 — Prenotazioni cancellate contate come le altre: colonna "Sessioni" della lista clienti (`clients.py:49-55`)
-  e dashboard (`dashboard.py:31` totale, `:43-46` oggi, `:142` servizi, `:149` clienti nuovi e ricorrenti)
 - [ ] 35 — Scope Google Calendar ridotto a calendar.events (`calendar_service.py:28`, serve riautorizzare). Dal pezzo 4
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:

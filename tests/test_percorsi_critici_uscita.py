@@ -157,8 +157,9 @@ def test_la_dashboard_senza_dati_non_restituisce_valori_nulli_al_posto_degli_zer
     assert dati["media_voto_recensioni"] is None
 
 
-def test_una_prenotazione_cancellata_sparisce_dagli_incassi_ma_non_dal_totale(client, db):
-    """Le due metriche contano cose diverse."""
+def test_una_prenotazione_cancellata_sparisce_dagli_incassi_e_dal_totale(client, db):
+    """Fino alla voce 62 il totale la contava ancora: questo test fissava il
+    comportamento di allora (c8fc0ca). Ora né incasso né totale la vedono."""
     utente = crea_utente_db(db)
     db.add(Booking(user_id=utente.id, start_time=ORA + timedelta(days=7), duration_hours=1,
                    price_cents=2000, service_type="vod_review", status="cancelled"))
@@ -166,7 +167,7 @@ def test_una_prenotazione_cancellata_sparisce_dagli_incassi_ma_non_dal_totale(cl
 
     dati = client.get("/admin/dashboard", headers=admin_headers()).json()
 
-    assert dati["totale_prenotazioni"] == 1
+    assert dati["totale_prenotazioni"] == 0
     assert dati["totale_incassato_euro"] == 0.0
 
 

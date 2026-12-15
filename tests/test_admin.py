@@ -14,6 +14,7 @@ from backend.models.booking import Booking
 from backend.models.ora_prenotata import OraPrenotata
 from backend.models.client_note import ClientNote
 from backend.models.package import Package
+from backend.services.timezone_service import ROME_TZ
 from conftest import TestingSessionLocal, admin_headers, apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 12, 0, 0)
@@ -125,6 +126,57 @@ def test_export_csv_neutralizza_le_formule_scritte_dal_pubblico(client, db):
     assert riga[intestazione.index("Note Admin")] == "'@SUM(A1)"
     assert riga[intestazione.index("Email")] == "formula@example.com"
     assert riga[intestazione.index("Prezzo (€)")] == "20.0"
+
+
+def _prenotazioni_di_oggi_con_una_cancellata():
+    """Mario: confermata, cancellata e no-show oggi; Luigi: solo una cancellata.
+
+    Voce 62: dashboard, analytics e lista clienti contavano le cancellate
+    come le altre. Il no-show resta contato (decisione A del 2026-12-15):
+    era una prenotazione vera, e ha già il suo riquadro nel tasso.
+    """
+    mezzogiorno_roma = datetime.now(timezone.utc).astimezone(ROME_TZ).replace(
+        hour=12, minute=0, second=0, microsecond=0
+    )
+    with TestingSessionLocal() as sessione:
+        mario = User(nome="Mario", email="mario@example.com", categoria="senior")
+        luigi = User(nome="Luigi", email="luigi@example.com", categoria="senior")
+        sessione.add_all([mario, luigi])
+        sessione.flush()
+        for utente, ore_dopo, stato in [
+            (mario, 0, "confirmed"), (mario, 1, "cancelled"), (mario, 2, "no_show"),
+            (luigi, 3, "cancelled"),
+        ]:
+            inizio = (mezzogiorno_roma + timedelta(hours=ore_dopo)).astimezone(timezone.utc)
+            sessione.add(Booking(
+                user_id=utente.id, start_time=inizio.replace(tzinfo=None), duration_hours=1,
+                price_cents=2000, service_type="vod_review", status=stato,
+            ))
+        sessione.commit()
+        return mario.id, luigi.id
+
+
+def test_dashboard_e_analytics_non_contano_le_cancellate(client, db):
+    _prenotazioni_di_oggi_con_una_cancellata()
+
+    dashboard = client.get("/admin/dashboard", headers=admin_headers()).json()
+    analytics = client.get("/admin/analytics", headers=admin_headers()).json()
+
+    assert dashboard["totale_prenotazioni"] == 2
+    assert dashboard["prenotazioni_oggi"] == 2
+    assert analytics["servizi_piu_richiesti"] == [{"servizio": "vod_review", "conteggio": 2}]
+    # Luigi ha solo cancellato: non è un cliente nuovo. Mario ne ha due.
+    assert analytics["clienti_nuovi"] == 0
+    assert analytics["clienti_ricorrenti"] == 1
+
+
+def test_la_colonna_sessioni_non_conta_le_cancellate(client, db):
+    mario_id, luigi_id = _prenotazioni_di_oggi_con_una_cancellata()
+
+    clienti = client.get("/admin/clienti", headers=admin_headers()).json()["items"]
+    sessioni = {c["id"]: c["sessioni_totali"] for c in clienti}
+
+    assert sessioni == {mario_id: 2, luigi_id: 0}
 
 
 def test_analytics_esclude_prenotazioni_oltre_i_12_mesi(client, db):

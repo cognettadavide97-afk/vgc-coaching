@@ -50,7 +50,12 @@ def get_clienti(
         db.query(
             Booking.user_id,
             func.count(Booking.id)
-        ).filter(Booking.user_id.in_(id_clienti_pagina))
+        ).filter(
+            Booking.user_id.in_(id_clienti_pagina),
+            # Come la dashboard: le cancellate non sono sessioni, i no-show
+            # sì (voce 62).
+            Booking.status != "cancelled",
+        )
         .group_by(Booking.user_id).all()
     )
     # Stessa definizione di incasso di dashboard e analytics
