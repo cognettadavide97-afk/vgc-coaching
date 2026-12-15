@@ -178,6 +178,22 @@ def aggiorna_note(
     return {"message": "Note aggiornate"}
 
 # ─── EXPORT CSV ──────────────────────────────────────────────
+# Excel (e Sheets, LibreOffice) esegue come formula ogni cella che comincia
+# con uno di questi caratteri. Nome e note arrivano dal pubblico: un nome
+# come =HYPERLINK(...) diventerebbe un link scritto da un estraneo, aperto
+# sul computer del coach (CSV injection, voce 71). L'apostrofo davanti è la
+# difesa indicata da OWASP: per il foglio di calcolo significa "testo".
+# Si applica a ogni cella di testo, non a una lista di colonne: anche
+# un'email valida può cominciare con "=". Numeri e date restano intatti.
+INIZI_DI_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _cella_csv(valore):
+    if isinstance(valore, str) and valore.startswith(INIZI_DI_FORMULA):
+        return "'" + valore
+    return valore
+
+
 @router.get("/export/csv")
 def export_csv(
     admin: str = Depends(get_admin),
@@ -207,7 +223,7 @@ def export_csv(
     # una riga per ogni prenotazione
     for p in prenotazioni:
         data_slot, ora_slot = formatta_data_ora_rome(p.start_time)
-        writer.writerow([
+        writer.writerow(_cella_csv(valore) for valore in [
             p.id,
             p.status,
             p.user.nome,

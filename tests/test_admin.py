@@ -5,6 +5,8 @@
 # Vedi tests/conftest.py per come sono preparati client/db e perché le
 # integrazioni esterne sono finte in tutti questi test.
 
+import csv
+import io
 from datetime import datetime, timedelta, timezone
 
 from backend.models.users import User
@@ -98,6 +100,31 @@ def test_export_csv_contiene_le_prenotazioni(client, db):
     corpo = res.content.decode("utf-8-sig")  # BOM (vedi export_csv in admin.py), va tolto per confrontare il testo
     assert "Federica Test" in corpo
     assert "federica.test@example.com" in corpo
+
+
+def test_export_csv_neutralizza_le_formule_scritte_dal_pubblico(client, db):
+    """Voce 71: nome e note arrivano dal pubblico e Excel esegue come formula
+    ogni cella che comincia con = + - @ (CSV injection). Con un apostrofo
+    davanti la cella resta testo; numeri e date non si toccano."""
+    nome_ostile = '=HYPERLINK("https://example.com","rimborso")'
+    utente = crea_utente(client, nome=nome_ostile, email="formula@example.com")
+    with TestingSessionLocal() as sessione:
+        sessione.add(Booking(
+            user_id=utente["id"], start_time=INIZIO, duration_hours=1,
+            price_cents=2000, service_type="vod_review", status="confirmed",
+            note_cliente="+1+1", note_admin="@SUM(A1)",
+        ))
+        sessione.commit()
+
+    res = client.get("/admin/export/csv", headers=admin_headers())
+
+    righe = list(csv.reader(io.StringIO(res.content.decode("utf-8-sig"))))
+    intestazione, riga = righe[0], righe[1]
+    assert riga[intestazione.index("Nome Cliente")] == "'" + nome_ostile
+    assert riga[intestazione.index("Note Cliente")] == "'+1+1"
+    assert riga[intestazione.index("Note Admin")] == "'@SUM(A1)"
+    assert riga[intestazione.index("Email")] == "formula@example.com"
+    assert riga[intestazione.index("Prezzo (€)")] == "20.0"
 
 
 def test_analytics_esclude_prenotazioni_oltre_i_12_mesi(client, db):
