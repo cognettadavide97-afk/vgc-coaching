@@ -34,6 +34,12 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 70 — L'avviso Discord di migrazione fallita contiene il testo grezzo dell'eccezione (`main.py:105-110`): un errore
   MySQL tipo "Duplicate entry" porterebbe dati di un cliente nel canale, e oltre 4096 caratteri l'avviso si perde.
   `sorveglia_job` manda solo il tipo d'errore (`scheduler.py:385`). Trovato il 15/12 nel piano del 9.4
+- [ ] 72 — Due moduli pubblici (consulenza, pacchetto) inviati insieme con la stessa email nuova: `get_or_create_user`
+  controlla e poi inserisce (`users.py:109-122`), il secondo urta l'unicità dell'email e riceve un 500. Nessun dato
+  perso. Trovato nella prima analisi della 49, annotato il 15/12
+- [ ] 73 — Nessun limite alla dimensione del corpo di una richiesta: i `max_length` del 9.3 si applicano dopo che il
+  server ha letto tutto il JSON. Limite dello sportello di Railway non verificato. Trovato nella prima analisi della 49,
+  annotato il 15/12
 
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
 Accorpati: 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.
