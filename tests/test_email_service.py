@@ -76,6 +76,29 @@ def test_messaggio_pacchetto_con_html_viene_escapato(monkeypatch):
     assert "non specificato" in catturato["corpo"]  # discord_tag mancante, valore di default
 
 
+TESTO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy\r\n<script>x</script>\nTera Type: Fairy"
+ATTESO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy<br>\n&lt;script&gt;x&lt;/script&gt;<br>\nTera Type: Fairy"
+
+
+@pytest.mark.parametrize("invio", [
+    lambda testo: email_service.invia_notifica_admin(
+        "Mario", "mario@example.com", "01/01/2030", "15:00", 1, testo),
+    lambda testo: email_service.invia_notifica_richiesta_consulenza_admin(
+        "Mario", "mario@example.com", None, testo),
+    lambda testo: email_service.invia_notifica_richiesta_pacchetto_admin(
+        "Mario", "mario@example.com", None, "Competitive Intro", testo),
+], ids=["note_prenotazione", "messaggio_consulenza", "messaggio_pacchetto"])
+def test_gli_a_capo_del_cliente_arrivano_al_coach(monkeypatch, invio):
+    """Voce 69: in HTML l'a-capo vale uno spazio, e un team incollato
+    arrivava su una riga sola. Il solo HTML vero dev'essere il nostro <br>:
+    quello scritto dal cliente resta neutralizzato."""
+    catturato = cattura_corpo_html(monkeypatch)
+
+    invio(TESTO_SU_PIU_RIGHE)
+
+    assert ATTESO_SU_PIU_RIGHE in catturato["corpo"]
+
+
 def test_nome_cliente_con_html_viene_escapato_in_email_al_cliente(monkeypatch):
     # Le email al cliente stesso sono un vettore meno critico (attaccherebbe
     # solo la propria casella), ma l'escaping è applicato ovunque per

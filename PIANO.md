@@ -31,9 +31,6 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 - [ ] 68 — Login Discord: l'email di Discord entra in `users.email` (VARCHAR 100) senza controllo di lunghezza
   (`discord_auth.py:187-190`). Un account nuovo con email oltre 100 caratteri darebbe 1406, cioè un 500 sul callback.
   Non verificato che Discord ammetta email così lunghe. Trovato il 15/12 nel piano del 9.3
-- [ ] 69 — L'email al coach perde gli a-capo di note e messaggi: il testo sta in un `<p>` senza `white-space: pre-wrap`
-  (`email_service.py:235`, `:279`, `:324`), e un team incollato arriva su una riga sola. Dal 9.4 Discord rimanda a
-  quell'email per il testo completo. Da provare nei client di posta. Trovato il 15/12 nel piano del 9.4
 - [ ] 70 — L'avviso Discord di migrazione fallita contiene il testo grezzo dell'eccezione (`main.py:105-110`): un errore
   MySQL tipo "Duplicate entry" porterebbe dati di un cliente nel canale, e oltre 4096 caratteri l'avviso si perde.
   `sorveglia_job` manda solo il tipo d'errore (`scheduler.py:385`). Trovato il 15/12 nel piano del 9.4

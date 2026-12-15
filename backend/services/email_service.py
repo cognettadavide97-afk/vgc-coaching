@@ -45,6 +45,20 @@ def _escape(testo: str, default: str = "") -> str:
     return html.escape(testo) if testo else default
 
 
+def _escape_su_piu_righe(testo: str, default: str = "") -> str:
+    """Come _escape, ma tiene gli a-capo di note e messaggi (voce 69).
+
+    In HTML un a-capo vale uno spazio: un team incollato, un Pokémon per
+    riga, arrivava al coach su una riga sola. <br> e non lo stile
+    white-space: pre-wrap, che Outlook per Windows non rispetta sempre.
+    L'ordine conta: prima l'escape, poi i <br>, così l'unico HTML vero è il
+    nostro. \\r\\n (a-capo di Windows) diventa un solo <br>.
+    """
+    if not testo:
+        return default
+    return html.escape(testo).replace("\r\n", "\n").replace("\n", "<br>\n")
+
+
 # Scheletro HTML condiviso: le funzioni di invio producono solo il proprio
 # frammento di contenuto, così una modifica di stile si fa in un punto solo.
 def _template_cliente(corpo: str) -> str:
@@ -232,7 +246,7 @@ def invia_notifica_admin(
             <p><strong>Data:</strong> {data_slot}</p>
             <p><strong>Orario:</strong> {ora_slot}</p>
             <p><strong>Durata:</strong> {durata} ora{"e" if durata > 1 else ""}</p>
-            <p><strong>Note:</strong> {_escape(note_cliente, "Nessuna nota")}</p>
+            <p><strong>Note:</strong> {_escape_su_piu_righe(note_cliente, "Nessuna nota")}</p>
     """
     corpo_email = _template_admin("Nuova prenotazione ricevuta", corpo)
 
@@ -276,7 +290,7 @@ def invia_notifica_richiesta_consulenza_admin(
             <p><strong>Cliente:</strong> {_escape(nome_cliente)}</p>
             <p><strong>Email:</strong> {_escape(email_cliente)}</p>
             <p><strong>Discord:</strong> {_escape(discord_tag, "non specificato")}</p>
-            <p><strong>Messaggio:</strong> {_escape(messaggio, "nessuno")}</p>
+            <p><strong>Messaggio:</strong> {_escape_su_piu_righe(messaggio, "nessuno")}</p>
     """
     corpo_email = _template_admin("Nuova richiesta di call gratuita (20 min)", corpo)
 
@@ -321,7 +335,7 @@ def invia_notifica_richiesta_pacchetto_admin(
             <p><strong>Cliente:</strong> {_escape(nome_cliente)}</p>
             <p><strong>Email:</strong> {_escape(email_cliente)}</p>
             <p><strong>Discord:</strong> {_escape(discord_tag, "non specificato")}</p>
-            <p><strong>Messaggio:</strong> {_escape(messaggio, "nessuno")}</p>
+            <p><strong>Messaggio:</strong> {_escape_su_piu_righe(messaggio, "nessuno")}</p>
     """
     corpo_email = _template_admin(f"Nuova richiesta pacchetto — {nome_pacchetto}", corpo)
 
