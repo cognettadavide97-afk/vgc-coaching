@@ -50,7 +50,10 @@ class Booking(Base):
     note_admin = Column(Text, nullable=True)  # riservate al coach, mai esposte allo studente
 
     vod_link = Column(String(500), nullable=True)
-    replay_code = Column(String(200), nullable=True)
+    # 400 e non 200 dal pezzo 9.3a: un link completo di un replay Showdown è
+    # di circa 111 caratteri, e per un best of 3 se ne incollano tre. Con 200
+    # MySQL rifiutava la scrittura (1406) e la prenotazione dava un 500.
+    replay_code = Column(String(400), nullable=True)
     calendar_event_id = Column(String(200), nullable=True)
     reminder_sent = Column(Boolean, default=False, nullable=False)
 
