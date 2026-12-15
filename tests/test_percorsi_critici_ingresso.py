@@ -88,11 +88,13 @@ def test_il_modulo_pubblico_non_restituisce_il_numero_del_cliente(client, db):
     Fino al pezzo 8.3 POST /users/ restituiva l'id di un utente
     PREESISTENTE a chiunque ne conoscesse l'email, e con id ed email un
     ospite prenotava a nome di quel cliente (voce 14). L'endpoint non c'è
-    più: GET /users/ (solo admin) resta, quindi POST riceve 405.
+    più. Fino alla voce 31 restava GET /users/ (solo admin) e POST riceveva
+    405, metodo non ammesso; tolto anche quello, l'indirizzo non esiste e
+    la risposta è 404.
     """
     chiedi_consulenza(client, "vittima@example.com", nome="Vittima")
 
-    assert client.post("/users/", json={"nome": "Attaccante", "email": "vittima@example.com"}).status_code == 405
+    assert client.post("/users/", json={"nome": "Attaccante", "email": "vittima@example.com"}).status_code == 404
 
     risposta = chiedi_consulenza(client, "vittima@example.com", nome="Attaccante")
     assert "id" not in risposta.json()

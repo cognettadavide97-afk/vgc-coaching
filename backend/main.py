@@ -128,7 +128,24 @@ async def lifespan(app: FastAPI):
     scheduler.shutdown()
 
 
-app = FastAPI(title="VGC Coaching API", version="1.0", lifespan=lifespan)
+# Senza i tre `None`, FastAPI pubblica da solo /docs, /redoc e /openapi.json:
+# il catalogo di tutti gli indirizzi del server, compresi i 18 dell'API del
+# pannello (/admin/...), leggibile da chiunque. Non apre nessuna porta (tutti,
+# tranne il login, chiedono comunque il token), ma è una mappa regalata a chi
+# prova a entrare, e non la usa nessuno: né i clienti né il pannello (voce
+# 21, decisione P4 = A).
+# Metterli dietro get_admin non sarebbe servito: il token viaggia
+# nell'header Authorization che allega admin.js, e un browser che apre /docs
+# a mano non lo manda. Per consultarli in locale basta togliere i tre `None`
+# per il tempo che serve.
+app = FastAPI(
+    title="VGC Coaching API",
+    version="1.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 # Rate limiting: lo stato sull'app, l'handler per le risposte 429, il
 # middleware che applica il controllo a ogni richiesta.

@@ -4,7 +4,9 @@ Per chi è autenticato via Discord espone il proprio profilo, storico e
 pacchetti attivi. Fino al pezzo 8.3 esponeva anche POST /users/, la
 creazione pubblica dell'utente: restituiva il numero di un cliente a
 chiunque ne conoscesse l'email, e con quello si prenotava a suo nome
-(voce 14). Dal login obbligatorio (decisione P3) non serve più.
+(voce 14). Dal login obbligatorio (decisione P3) non serve più. Fino alla
+voce 31 c'era anche GET /users/, l'elenco di tutti i clienti per l'admin:
+nessuna pagina lo chiamava, perché il pannello usa GET /admin/clienti.
 
 Qui vivono anche le dependency `get_studente_opzionale` e `get_studente`,
 usate dagli altri router per riconoscere lo studente dal cookie di
@@ -19,10 +21,9 @@ from backend.models.users import User
 from backend.models.booking import Booking
 from backend.models.package import Package
 from backend.schemas.users import UserCreate, UserResponse
-from backend.routers.admin import get_admin
 from backend.services.auth_service import verifica_token_studente
 from backend.services.listino_service import CATALOGO_PACCHETTI
-from typing import List, Optional
+from typing import Optional
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -54,11 +55,6 @@ def get_studente(studente: Optional[User] = Depends(get_studente_opzionale)) -> 
     if not studente:
         raise HTTPException(status_code=401, detail="login_richiesto")
     return studente
-
-
-@router.get("/", response_model=List[UserResponse])
-def get_users(admin: str = Depends(get_admin), db: Session = Depends(get_db)):
-    return db.query(User).all()
 
 
 @router.get("/me", response_model=UserResponse)
