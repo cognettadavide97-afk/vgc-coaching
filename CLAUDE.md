@@ -13,7 +13,9 @@ stessa minor che `.python-version` fissa per il deploy su Railway. Nessun build:
 le migrazioni girano da sole all'avvio.
 
 **Ogni push su `master` va in produzione su Railway, se i test della CI passano** ("Wait for CI" attivo dal 2026-11-11; deployment verificati su GitHub il 2026-11-09): prima
-di pushare, `git log origin/master..master` dice cosa parte. Dopo 60 giorni senza push GitHub spegne il
+di pushare, `git log origin/master..master` dice cosa parte. Niente push la domenica fra le 03:00 e le 04:30 UTC: i job
+hanno il jobstore in memoria, e un riavvio a cavallo di sonda delle credenziali (03:30) o backup (04:00) li salta
+senza avviso, e il backup slitta di una settimana (voce 47, accettata). Dopo 60 giorni senza push GitHub spegne il
 monitor di produzione (`monitor.yml`): si riattiva da Actions → Enable workflow, mai con commit finti.
 
 ## Orari
