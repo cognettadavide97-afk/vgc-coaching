@@ -5,11 +5,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 74 — Nessun documento vivo descrive il ripristino di un backup: `backup_service.py:76-77` dice solo
-  `mysql nome_db < backup.sql`. Il dump riporta anche `alembic_version`, quindi fino al riavvio dell'app il codice gira su
-  uno schema più vecchio: con un backup anteriore al 36a la creazione di regole dà 1364 e le regole spente tornano in
-  vendita. Al riavvio `run_migrations` riapplica le migrazioni successive al backup. Trovato nella revisione del 36a,
-  annotato il 17/12
 - [ ] 70 — L'avviso Discord di migrazione fallita contiene il testo grezzo dell'eccezione (`main.py:105-110`): un errore
   MySQL tipo "Duplicate entry" porterebbe dati di un cliente nel canale, e oltre 4096 caratteri l'avviso si perde.
   `sorveglia_job` manda solo il tipo d'errore (`scheduler.py:385`). Trovato il 15/12 nel piano del 9.4
@@ -25,8 +20,12 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   byte, `models/booking.py:50`, `models/client_note.py:18`); `motivo` dei blocchi (`schemas/availability.py:69`)
   contro `String(200)` (`models/availability_exception.py:24`). Lo scrive solo il coach, e oltre 256 KiB oggi arriva
   il 413 della voce 73. Trovato nell'analisi della 73, annotato il 17/12
+- [ ] 76 — `run_migrations` passa `DATABASE_URL` ad `alembic_cfg.set_main_option` (`main.py:92`), che legge `%` come
+  interpolazione: una password con caratteri codificati (`%21`) fa fallire ogni migrazione all'avvio con un
+  `ValueError` (provato il 17/12). Le password generate da Railway oggi non ne hanno. Trovato nella prova della 74,
+  annotato il 17/12
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
-  `scheduler.py:324` (otto job: sono cinque), `backup_service.py:149-150` (uno al giorno: è settimanale),
+  `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
   `calendar_service.py:111-113` contro `clients.py:108-110`, `models/users.py:14-16` contro `users.py:105-118`,
   `{used}` che riceve le sessioni residue (`app.js:631`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:39`; README.md, STATO_PROGETTO.md,

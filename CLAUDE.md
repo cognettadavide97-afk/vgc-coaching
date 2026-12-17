@@ -12,6 +12,8 @@ dipendenze (`pytest` nudo fallisce con `ModuleNotFoundError: sqlalchemy`). Il ve
 stessa minor che `.python-version` fissa per il deploy su Railway. Nessun build: il frontend non ha bundler;
 le migrazioni girano da sole all'avvio.
 
+Ripristino di un backup del database: procedura in cima a `backend/services/backup_service.py` (voce 74).
+
 **Ogni push su `master` va in produzione su Railway, se i test della CI passano** ("Wait for CI" attivo dal 2026-11-11; deployment verificati su GitHub il 2026-11-09): prima
 di pushare, `git log origin/master..master` dice cosa parte. Niente push la domenica fra le 03:00 e le 04:30 UTC: i job
 hanno il jobstore in memoria, e un riavvio a cavallo di sonda delle credenziali (03:30) o backup (04:00) li salta

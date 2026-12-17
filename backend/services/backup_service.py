@@ -1,4 +1,4 @@
-"""Backup settimanale del database su Google Drive.
+r"""Backup settimanale del database su Google Drive.
 
 Il piano di hosting in uso non include backup né point-in-time recovery
 per il database: senza questo modulo un guasto al volume significherebbe
@@ -16,6 +16,100 @@ Due scelte non ovvie, entrambe imposte dall'ambiente:
   è presente nell'immagine di produzione. Usare solo PyMySQL, già
   dipendenza del progetto, evita di introdurre una dipendenza di sistema
   verificabile solo dopo un deploy.
+
+Ripristino di un backup (voce 74)
+---------------------------------
+
+Il piano è Hobby: questi file sono l'unica copia. Il ripristino completo
+serve se il database è perso o danneggiato; per poche righe sbagliate
+conviene importare il file in un database locale e ricopiare a mano solo
+quelle. Provato sul MySQL locale il 17/12, comandi compresi, da PowerShell
+5.1, tranne i passi su Railway: Remove e Redeploy (4, 10) e il TCP Proxy
+(5) vengono dalla sua documentazione; come si toglie il proxy (12) e il
+formato di MYSQL_PUBLIC_URL vanno verificati a vista la prima volta.
+
+1. Scaricare il file vgc-coaching-backup-*.sql dal Drive (l'altro account
+   Google) e tenerlo sul PC, fuori dal repository: il riavvio del passo 10
+   può cancellare da Drive i file con più di 30 giorni.
+2. Controllarlo prima di usarlo:
+     Get-Content file.sql -Tail 1
+     Select-String -Path file.sql -Pattern 'Generato il','alembic_version','DROP TABLE'
+   L'ultima riga deve essere SET FOREIGN_KEY_CHECKS=1;: un file tagliato
+   alla fine di un'istruzione si importa senza errori, ma senza le tabelle
+   che mancano. "Generato il" dice da quando i dati vanno persi; la
+   revisione di alembic_version e i nomi delle tabelle servono ai passi 7 e 10.
+3. Orario: mai la domenica fra le 03:00 e le 04:30 UTC (sonda e backup).
+   Nessun push su master fino al passo 10: un deploy riaccenderebbe l'app a
+   import in corso.
+4. Spegnere l'app, solo il servizio dell'app e mai MySQL: Deployments,
+   deployment attivo, menu ⋮, Remove (finisce nella cronologia). L'import
+   ricrea una tabella alla volta: con l'app accesa, richieste e promemoria
+   (ogni 5 minuti) trovano tabelle mancanti o a metà, e una scrittura può
+   bloccare l'import.
+5. Aprire l'accesso: servizio MySQL (controllare che sia lui), Settings,
+   Networking, TCP Proxy sulla porta 3306. Host, porta, utente, password e
+   nome del database sono in MYSQL_PUBLIC_URL
+   (mysql://UTENTE:PASSWORD@HOST:PORTA/NOMEDB). Nessuna variabile va toccata.
+   Se la connessione va in timeout, Restart del deployment di MySQL (forum
+   di Railway, non documentato), mai Remove. Le istruzioni SQL dei passi
+   seguenti si scrivono nel client:
+     mysql --default-character-set=utf8mb4 -h HOST -P PORTA -u UTENTE -p NOMEDB
+6. Se il database di oggi si legge ancora, salvarne lo stato: è l'unica
+   fonte dei dati arrivati dopo il backup, e la via per tornare indietro.
+   La copia, da PowerShell, dalla radice del repository (mysql+pymysql://
+   al posto di mysql://):
+     $env:DATABASE_URL = "mysql+pymysql://UTENTE:PASSWORD@HOST:PORTA/NOMEDB"
+     ./venv/Scripts/python.exe -c "import os; from sqlalchemy import create_engine; from backend.services.backup_service import crea_dump_sql; open(os.path.expanduser('~/Documents/vgc-prima-del-ripristino.sql'), 'w', encoding='utf-8', newline='\n').write(crea_dump_sql(create_engine(os.environ['DATABASE_URL'])))"
+   Poi nel client, annotando i risultati:
+     SET SESSION information_schema_stats_expiry = 0;
+     SELECT table_name, auto_increment FROM information_schema.tables WHERE table_schema = DATABASE() AND auto_increment IS NOT NULL;
+     SET SESSION group_concat_max_len = 1000000;
+     SELECT GROUP_CONCAT(id) FROM bookings WHERE status = 'confirmed' AND reminder_sent = 0;
+     SELECT GROUP_CONCAT(id) FROM bookings WHERE status = 'confirmed' AND review_email_sent = 0;
+     SELECT * FROM availability_rules; SELECT * FROM availability_exceptions;
+   I contatori, non MAX(id): se le righe più nuove sono state cancellate,
+   MAX(id) sta sotto gli id già usati. La prima riga toglie la cache di
+   MySQL, che li darebbe vecchi.
+7. SHOW TABLES, e cancellare le tabelle che il file non contiene
+   (SET FOREIGN_KEY_CHECKS=0; DROP TABLE nome;). Oggi capita con
+   ore_prenotate e un file anteriore al 21/11: lasciata lì, la migrazione
+   che la crea fallisce a ogni riavvio (1050) e le prenotazioni non vanno.
+8. Importare, sempre con cmd /c: PowerShell 5.1 rifiuta <, e
+   Get-Content file.sql | mysql cambia accenti ed emoji in ? senza errori.
+     cmd /c "mysql --default-character-set=utf8mb4 -h HOST -P PORTA -u UTENTE -p NOMEDB < C:\percorso\file.sql"
+   Il nome del database va sempre scritto: il file non lo contiene e
+   sovrascrive quello che trova. Un "ERROR ... at line N" vuol dire import a
+   metà: si rilancia il file intero, che ricomincia da capo.
+9. Prima di riaccendere, nel client, con i risultati del passo 6:
+   - ALTER TABLE t AUTO_INCREMENT = N, per ogni tabella: il file riporta i
+     contatori al giorno del backup, e gli id usati dopo verrebbero
+     riassegnati (il cookie di un cliente, gli eventi Calendar
+     "prenotazione N");
+   - UPDATE bookings SET reminder_sent = 1 WHERE id NOT IN (primo elenco);
+     UPDATE bookings SET review_email_sent = 1 WHERE id NOT IN (secondo elenco);
+     con un elenco vuoto, senza WHERE: NOT IN (NULL) non aggiorna niente.
+     Il file rimette a 0 le email partite dopo il backup e riporta
+     confermate le prenotazioni annullate o cancellate su richiesta: i job,
+     5 e 60 minuti dopo il passo 10, le manderebbero di nuovo, anche a chi
+     ha chiesto di essere cancellato.
+10. Riaccendere: Redeploy del deployment rimosso. Prima di servire
+    richieste l'app applica le migrazioni mancanti; fino ad allora il codice
+    di oggi girerebbe sullo schema del backup (con un file anteriore al 36a
+    creare una regola dà 1364), per questo si riaccende solo a import
+    finito. Nei Deploy Logs "Migrazioni eseguite con successo" e nessun
+    avviso Discord; poi /health. Subito dopo, dal pannello, regole e blocchi
+    come al passo 6: il sito vende ore da quel momento.
+11. Rimettere a posto, il proxy ancora aperto: clienti, pacchetti,
+    prenotazioni, recensioni e note nati dopo il backup si reinseriscono
+    con il loro id, in quest'ordine, dalla copia del passo 6 (il pannello
+    non li crea); ogni prenotazione con le sue righe in ore_prenotate, una
+    per ora, che sono la difesa contro la doppia vendita, e solo dopo si
+    toglie il suo evento Calendar, che fino ad allora tiene l'ora bloccata.
+    Le prenotazioni annullate dopo il backup si annullano dal pannello, le
+    cancellazioni su richiesta si rifanno.
+12. Togliere il TCP Proxy dal servizio MySQL e chiudere la finestra di
+    PowerShell, che contiene DATABASE_URL. Cancellare dal PC il file e la
+    copia: contengono dati personali.
 """
 
 import os
@@ -73,10 +167,10 @@ def _get_drive_service():
 def crea_dump_sql(engine) -> str:
     """Genera un dump SQL completo (schema e dati) del database.
 
-    Il risultato è un file .sql standard, ripristinabile con
-    `mysql nome_db < backup.sql` da qualunque client, perché dichiara da sé
-    la propria codifica. `engine` è un parametro esplicito e non
-    un import diretto per poter passare un motore diverso nei test.
+    Il risultato è un file .sql standard, che dichiara da sé la propria
+    codifica. Come ripristinarlo: in cima a questo modulo. `engine` è un
+    parametro esplicito e non un import diretto per poter passare un motore
+    diverso nei test.
     """
     connessione = engine.raw_connection()
     try:
