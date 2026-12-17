@@ -51,6 +51,12 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   `TOLLERANZA_RITARDI` (`misfire_grace_time=None`) fa partire in ritardo invece di saltare: con il default di
   1 s un avviso di `sorveglia_job` farebbe saltare gli altri job (voce 47).
 - `routers/admin/__init__.py` — `get_admin` e l'import dei sotto-router in fondo (D1/D2, 15/16).
+- `main.py:239-318` — `CorpoLimitato`, il tetto di 256 KiB al corpo delle richieste (voce 73). Si registra
+  **prima** di `ClienteDietroRailway`, così sta dentro di lui: spostato più fuori, il log di un 413 mostra l'IP dello
+  sportello. Il 413 lo risponde il middleware stesso: un'`HTTPException` sollevata dal receive, dietro
+  `SlowAPIMiddleware`, diventa un 400. Una disconnessione a metà invio va passata all'app: uscire senza risposta
+  lascia `rivalida_sempre_i_file` senza risposta e scrive un traceback nel log. La soglia è una decisione (17/12):
+  la nota più lunga del pannello in JSON sta sotto i 128 KiB.
 - `tests/conftest.py` — il listener `PRAGMA foreign_keys=ON` allinea SQLite a MySQL sui vincoli, ma
   collation, bulk delete e locking di riga restano diversi: si prova sul MySQL locale. Le righe in cima,
   **prima di ogni import del backend**, svuotano le 11 credenziali delle integrazioni e puntano
