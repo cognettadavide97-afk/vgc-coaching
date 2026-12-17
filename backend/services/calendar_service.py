@@ -25,7 +25,18 @@ from backend.services.timezone_service import ROME_TZ
 
 load_dotenv()
 
-SCOPES = ['https://www.googleapis.com/auth/calendar']
+# Il più stretto che funziona: il sito crea, legge ed elimina eventi (insert,
+# list, delete) su un calendario non suo, e calendar.events è lo scope sugli
+# eventi. Permette anche di modificarli, quindi una chiave privata rubata
+# potrebbe ancora leggere, cambiare e cancellare gli eventi del coach. Fino
+# alla voce 35 era `calendar`, tutto il calendario: impostazioni, elenco e
+# condivisione compresi, che al sito non servono. calendar.events.owned non
+# basterebbe, perché il calendario è del coach e non del service account.
+# Cambiarlo non chiede di riautorizzare niente: è un service account senza
+# delega, lo scope si dichiara qui a ogni richiesta del token. Il limite vero
+# resta il permesso con cui il coach condivide il calendario con l'email del
+# service account: basta "Apportare modifiche agli eventi".
+SCOPES = ['https://www.googleapis.com/auth/calendar.events']
 CALENDAR_ID = os.getenv("GOOGLE_CALENDAR_ID")
 SERVICE_ACCOUNT_EMAIL = os.getenv("GOOGLE_SERVICE_ACCOUNT_EMAIL")
 # Il formato .env non gestisce valori multi-riga: la chiave privata è

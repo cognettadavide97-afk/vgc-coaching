@@ -5,8 +5,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 35 — Scope Google Calendar ridotto a calendar.events (`calendar_service.py:28`, serve riautorizzare). Dal pezzo 4
-  la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
 - [ ] 73 — Nessun limite alla dimensione del corpo di una richiesta: i `max_length` del 9.3 si applicano dopo che il
   server ha letto tutto il JSON. Limite dello sportello di Railway non verificato. Trovato nella prima analisi della 49,
   annotato il 15/12

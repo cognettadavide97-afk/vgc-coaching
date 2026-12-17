@@ -10,10 +10,13 @@
 #     regalata a chi prova a entrare, e nessun cliente né il pannello la usa;
 #   - GET /users/ (voce 31): l'elenco completo dei clienti, solo admin dal
 #     2026-08-08, doppione di GET /admin/clienti che è quello che il pannello
-#     chiama davvero.
+#     chiama davvero;
+#   - lo scope di Google Calendar (voce 35): il sito crea, legge ed elimina
+#     eventi, e chiede il permesso sugli eventi, non su tutto il calendario.
 
 import pytest
 
+from backend.services import calendar_service
 from conftest import admin_headers
 
 
@@ -26,3 +29,7 @@ def test_l_elenco_utenti_non_esiste_neanche_per_l_admin(client):
     # Con il token admin, non senza: senza login la risposta sarebbe 401 anche
     # con l'endpoint ancora presente, e il test passerebbe per il motivo sbagliato.
     assert client.get("/users/", headers=admin_headers()).status_code == 404
+
+
+def test_google_calendar_chiede_solo_il_permesso_sugli_eventi():
+    assert calendar_service.SCOPES == ["https://www.googleapis.com/auth/calendar.events"]
