@@ -30,8 +30,9 @@ class AvailabilityRule(Base):
     # regola senza eliminarla. Nessun endpoint lo scriveva e il pannello non
     # aveva un bottone: per smettere di vendere un orario si elimina la
     # regola, per una pausa a date fisse si mette un blocco (P6b = A).
-    # Nel database la colonna resta fino al 36b, con il default 1 messo dalla
-    # migrazione del 36a: è NOT NULL, e senza un default del database MySQL
-    # rifiuterebbe (1364) le regole create da questo codice, che non la nomina.
+    # La colonna è uscita dal database solo nel 36b (c7d1f3a9e258), un deploy
+    # dopo il codice. Nel frattempo la migrazione del 36a le aveva dato il
+    # default 1: era NOT NULL, e senza un default del database MySQL avrebbe
+    # rifiutato (1364) le regole create da questo codice, che non la nomina.
 
     created_at = Column(DateTime, default=ora_utc_naive)

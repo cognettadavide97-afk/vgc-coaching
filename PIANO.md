@@ -16,9 +16,6 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:39`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test
 - [ ] 18 · R12 — Percorsi relativi: il sito non parte se avviato fuori dalla radice
-- [ ] 36 · C1d — telefono e attiva: P6a = P6b = A, si rimuovono. Fatto il 36a (il codice non le nomina, `attiva` ha il
-  default 1 nel database, regole spente eliminate, telefoni svuotati); resta il 36b, la migrazione che toglie le due colonne, solo dopo il
-  36a online e verificato
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
 - [ ] 47 — Riavvio del server a cavallo dell'orario di uno dei 3 job a orario fisso (`scheduler.py:429-463`): l'esecuzione
   si perde senza avviso (jobstore in memoria); il backup della domenica 04:00 UTC slitta di una settimana. Errori e

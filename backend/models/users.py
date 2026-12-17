@@ -18,10 +18,10 @@ class User(Base):
 
     # Fino alla voce 36 qui c'era `telefono` (P6a = A): nessun modulo lo ha
     # mai chiesto, ma fino al pezzo 8.3 il POST /users/ pubblico poteva
-    # salvarlo, e la migrazione del 36a lo svuota. Nel database la colonna,
-    # vuota, resta fino al 36b: durante un deploy la versione vecchia
-    # serve ancora le richieste e la legge, quindi si toglie prima il codice
-    # e poi la colonna (expand/contract, come gli slot nel 4.6b-4.6c).
+    # salvarlo, e la migrazione del 36a lo ha svuotato. La colonna è uscita
+    # dal database solo nel 36b (c7d1f3a9e258), un deploy dopo il codice:
+    # durante un deploy la versione vecchia serve ancora le richieste e la
+    # leggeva (expand/contract, come gli slot nel 4.6b-4.6c).
 
     # Fascia di esperienza dichiarata dal cliente: junior / senior / master.
     categoria = Column(String(20), nullable=True)
