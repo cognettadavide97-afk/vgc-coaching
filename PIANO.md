@@ -5,8 +5,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 20 · R14 — Due formati di data e due fusi orari nel pannello: note (`admin.js:681`) e pacchetti (`:817`) in UTC
-  grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
 - [ ] 35 — Scope Google Calendar ridotto a calendar.events (`calendar_service.py:28`, serve riautorizzare). Dal pezzo 4
   la disponibilità legge Google: un errore nella nuova autorizzazione lascia il sito senza orari (503)
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:

@@ -271,6 +271,17 @@ function nomePacchetto(tipo) {
     return (listino && listino.pacchetti[tipo] && listino.pacchetti[tipo].nome) || tipo;
 }
 
+// "2030-07-10" → "10/07/2030", il formato di date del resto del pannello.
+// Per i blocchi, che sono giorni senza ora e senza fuso: si spostano i pezzi
+// del testo e basta. new Date("2030-07-10") sarebbe una trappola: legge la
+// data come mezzanotte UTC, e su un computer con un fuso dietro UTC (le
+// Americhe) la mostrerebbe come 9 luglio (voce 20). Gli orari veri arrivano
+// invece già in ora di Roma dal server: si convertono solo lì.
+function formattaGiorno(iso) {
+    const [anno, mese, giorno] = iso.split('-');
+    return `${giorno}/${mese}/${anno}`;
+}
+
 // sfugge caratteri HTML per evitare che testo inserito dallo studente
 // (link VOD, codice replay, ecc.) venga interpretato come markup nel pannello
 function escapeHtml(str) {
@@ -684,7 +695,7 @@ async function caricaNoteCliente(userId) {
 
         container.innerHTML = note.map(n => `
             <div class="nota-item">
-                <div class="nota-data">${n.created_at.replace('T', ' ').slice(0, 16)}</div>
+                <div class="nota-data">${n.created_at}</div>
                 <div class="nota-testo">${escapeHtml(n.nota)}</div>
             </div>
         `).join('');
@@ -820,7 +831,7 @@ async function caricaPacchetti() {
                             <td>${escapeHtml(nomePacchetto(p.tipo))}</td>
                             <td>${p.sessioni_usate}/${p.sessioni_totali}</td>
                             <td>€${(p.prezzo_cents / 100).toFixed(2)}</td>
-                            <td>${p.created_at.replace('T', ' ').slice(0, 16)}</td>
+                            <td>${p.created_at}</td>
                         </tr>
                     `).join('')}
                 </tbody>
@@ -1108,8 +1119,8 @@ async function caricaBlocchi() {
                 <tbody>
                     ${blocchi.map(b => `
                         <tr>
-                            <td>${b.data_inizio}</td>
-                            <td>${b.data_fine}</td>
+                            <td>${formattaGiorno(b.data_inizio)}</td>
+                            <td>${formattaGiorno(b.data_fine)}</td>
                             <td>${escapeHtml(b.motivo) || '—'}</td>
                             <td>
                                 <button class="action-btn action-delete" onclick="eliminaBlocco(${b.id})">

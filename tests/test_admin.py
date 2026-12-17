@@ -391,6 +391,34 @@ def test_data_registrazione_cliente_in_ora_italiana(client, db):
     assert res.json()["items"][0]["registrato_il"] == "15/01/2026"
 
 
+# Voce 20: note e pacchetti erano le due viste rimaste fuori, e il pannello
+# le mostrava in UTC grezzo ritagliato dal JS ("2026-01-14 23:30").
+
+def test_data_nota_cliente_in_ora_italiana(client, db):
+    utente_id = crea_utente(client)["id"]
+    # 23:30 UTC del 14 gennaio = 00:30 del 15 gennaio in Italia (CET, UTC+1).
+    db.add(ClientNote(user_id=utente_id, nota="Prova", created_at=datetime(2026, 1, 14, 23, 30)))
+    db.commit()
+
+    res = client.get(f"/admin/clienti/{utente_id}/note", headers=admin_headers())
+
+    assert res.status_code == 200
+    assert res.json()[0]["created_at"] == "15/01/2026 00:30"
+
+
+def test_data_pacchetto_in_ora_italiana(client, db):
+    utente_id = crea_utente(client)["id"]
+    # 22:30 UTC del 14 luglio = 00:30 del 15 luglio in Italia (CEST, UTC+2).
+    db.add(Package(user_id=utente_id, tipo="intro", sessioni_totali=3, durata_sessione_ore=1,
+                   prezzo_cents=5000, created_at=datetime(2026, 7, 14, 22, 30)))
+    db.commit()
+
+    res = client.get("/admin/pacchetti", headers=admin_headers())
+
+    assert res.status_code == 200
+    assert res.json()[0]["created_at"] == "15/07/2026 00:30"
+
+
 def test_la_lista_clienti_non_contiene_il_telefono(client, db):
     """Voce 36 (P6a = A): il pannello non lo mostrava, e nessun modulo lo raccoglie."""
     crea_utente(client)
