@@ -5,6 +5,16 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
+- [ ] 80 — Priorità alta. Il cliente che chiede un pacchetto non sa che deve aspettarne l'attivazione: il sito dice solo
+  "Richiesta inviata! Ti contatteremo a breve." (`i18n.js:147`, `:311`), l'email "We'll get in touch shortly to arrange
+  payment" (`email_service.py:315`), e quando il coach assegna il pacchetto (`admin/packages.py`) non parte nulla. Il
+  18/12 un cliente ha prenotato come sessione singola quella che credeva la prima del pacchetto. Da fare: testi che
+  dicono che il pacchetto non è attivo e che una prenotazione fatta prima si paga a prezzo pieno; email al cliente
+  all'assegnazione. Scartato l'avviso sulla pagina di prenotazione: le richieste non sono salvate, servirebbe una tabella
+- [ ] 79 — Priorità alta. Non esiste lo spostamento di una prenotazione: oggi si annulla e il cliente riprenota, e nel
+  mezzo l'ora nuova può prenderla un altro. Lo spostamento deve riservare l'ora nuova e liberare la vecchia nella stessa
+  transazione (stessa riserva di `create_booking`) e spostare l'evento su Google Calendar. Prima decisione aperta: chi
+  sposta (A solo il coach dal pannello, consigliata; B anche il cliente dal sito). Chiesto il 18/12
 - [ ] 78 — Da osservare: la procedura di ripristino (voce 74) dice che sul piano Hobby i file su Drive sono l'unica
   copia, ma la documentazione di Railway non lo conferma. Guardare, senza toccare, se il servizio MySQL ha la scheda
   Backups: se c'è, aggiungere un backup di Railway prima dell'import (passo 8, `backup_service.py`)
