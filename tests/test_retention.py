@@ -22,7 +22,6 @@ def crea_utente_db(db, created_at, email="cliente@example.com", anonimizzato_at=
     utente = User(
         nome="Cliente Test",
         email=email,
-        telefono="333123456",
         discord_tag="clientetest",
         discord_id="123456789",
         created_at=created_at,
@@ -43,7 +42,6 @@ def test_anonimizza_cliente_inattivo_da_piu_di_24_mesi(db):
     db.refresh(utente)
     assert utente.nome == "Cliente anonimizzato"
     assert utente.email.endswith(SUFFISSO_EMAIL_ANONIMIZZATA)
-    assert utente.telefono is None
     assert utente.discord_tag is None
     assert utente.discord_id is None
     assert utente.anonimizzato_at is not None

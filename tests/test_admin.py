@@ -389,3 +389,12 @@ def test_data_registrazione_cliente_in_ora_italiana(client, db):
 
     assert res.status_code == 200
     assert res.json()["items"][0]["registrato_il"] == "15/01/2026"
+
+
+def test_la_lista_clienti_non_contiene_il_telefono(client, db):
+    """Voce 36 (P6a = A): il pannello non lo mostrava, e nessun modulo lo raccoglie."""
+    crea_utente(client)
+
+    cliente = client.get("/admin/clienti", headers=admin_headers()).json()["items"][0]
+
+    assert "telefono" not in cliente

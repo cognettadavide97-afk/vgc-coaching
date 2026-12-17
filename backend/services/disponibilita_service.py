@@ -49,7 +49,7 @@ def _ore_della_regola(regola: AvailabilityRule, giorno) -> list[datetime]:
 
 
 def _regole_valide(db: Session) -> list[AvailabilityRule]:
-    """Le regole che producono ore: attive e da 1 ora.
+    """Le regole che producono ore: quelle da 1 ora.
 
     Solo regole da 1 ora: una regola salvata prima del vincolo sulla durata
     (AvailabilityRuleCreate) non produce ore, invece di produrne di
@@ -57,7 +57,6 @@ def _regole_valide(db: Session) -> list[AvailabilityRule]:
     stesse regole.
     """
     return db.query(AvailabilityRule).filter(
-        AvailabilityRule.attiva == True,
         AvailabilityRule.durata_slot_ore == 1
     ).all()
 
@@ -109,7 +108,7 @@ def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, l
     """Gli inizi prenotabili fra `da` e `a` (UTC naive), per durata in ore.
 
     Restituisce {1: [...], 2: [...]}, liste ordinate di inizi in UTC naive.
-    Un'ora è prenotabile se una regola attiva la prevede, è futura, il suo
+    Un'ora è prenotabile se una regola la prevede, è futura, il suo
     giorno non è bloccato e non si sovrappone né a una prenotazione non
     cancellata né a un impegno Google.
 

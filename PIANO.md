@@ -4,10 +4,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 `_archivio_audit/ANALISI_2026-11.md` (verifica del 2026-11-09, voci 46-54, ordine di priorità); dalla 55 i
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
-Decisioni (P1-P6: dettaglio nell'archivio 2026-09, riga 1328):
-- P6a — `User.telefono`: campo nel form pubblico o migrazione che lo rimuove (36)
-- P6b — `AvailabilityRule.attiva`: `PATCH` nel pannello o migrazione che la rimuove (36)
-
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
 - [ ] 20 · R14 — Due formati di data e due fusi orari nel pannello: note (`admin.js:681`) e pacchetti (`:817`) in UTC
   grezzo, blocchi (`:1105-1106`) in aaaa-mm-gg
@@ -20,7 +16,9 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:39`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test
 - [ ] 18 · R12 — Percorsi relativi: il sito non parte se avviato fuori dalla radice
-- [ ] 36 · C1d — telefono e attiva: completare o rimuovere (decisioni P6a, P6b)
+- [ ] 36 · C1d — telefono e attiva: P6a = P6b = A, si rimuovono. Fatto il 36a (il codice non le nomina, `attiva` ha il
+  default 1 nel database, regole spente eliminate, telefoni svuotati); resta il 36b, la migrazione che toglie le due colonne, solo dopo il
+  36a online e verificato
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
 - [ ] 47 — Riavvio del server a cavallo dell'orario di uno dei 3 job a orario fisso (`scheduler.py:429-463`): l'esecuzione
   si perde senza avviso (jobstore in memoria); il backup della domenica 04:00 UTC slitta di una settimana. Errori e

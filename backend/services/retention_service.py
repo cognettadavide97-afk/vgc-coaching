@@ -54,7 +54,6 @@ def anonimizza_clienti_inattivi(db: Session) -> int:
         if ultima_attivita < soglia:
             utente.nome = "Cliente anonimizzato"
             utente.email = f"anonimizzato-{utente.id}{SUFFISSO_EMAIL_ANONIMIZZATA}"
-            utente.telefono = None
             utente.discord_tag = None
             utente.discord_id = None
             utente.anonimizzato_at = ora

@@ -64,7 +64,6 @@ class UserCreate(BaseModel):
     """Dati accettati per creare (o ritrovare) un utente."""
     nome: str
     email: EmailNormalizzata
-    telefono: Optional[str] = None
     categoria: Optional[Categoria] = None
     discord_tag: Optional[str] = None
 
@@ -74,7 +73,6 @@ class UserResponse(BaseModel):
     id: int
     nome: str
     email: str
-    telefono: Optional[str]
     categoria: Optional[str]
     discord_tag: Optional[str]
     created_at: datetime

@@ -100,6 +100,17 @@ def test_studente_senza_prenotazioni_riceve_lista_vuota(client, db):
     assert risposta.json() == []
 
 
+def test_il_profilo_non_contiene_il_telefono(client, db):
+    """Voce 36 (P6a = A): nessun modulo ha mai chiesto il telefono, e il
+    profilo non promette un dato che il sito non raccoglie."""
+    utente = crea_studente(db)
+
+    profilo = client.get("/users/me", cookies=studente_cookies(utente.id, utente.email))
+
+    assert profilo.status_code == 200
+    assert "telefono" not in profilo.json()
+
+
 # ─── Ordinamento e formato ────────────────────────────────────
 
 def test_prenotazioni_ordinate_dalla_piu_recente(client, db):

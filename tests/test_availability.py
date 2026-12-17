@@ -67,7 +67,10 @@ def test_creare_una_regola_restituisce_la_regola_salvata(client, db):
     corpo = res.json()
     assert corpo["giorno_settimana"] == 1
     assert corpo["ora_inizio"] == "18:00:00"
-    assert corpo["attiva"] is True
+    # Voce 36 (P6b = A): l'interruttore "attiva" non aveva un bottone nel
+    # pannello e nessun endpoint lo scriveva; per sospendere si elimina la
+    # regola o si mette un blocco.
+    assert "attiva" not in corpo
     assert db.query(AvailabilityRule).filter(AvailabilityRule.id == corpo["id"]).count() == 1
 
 

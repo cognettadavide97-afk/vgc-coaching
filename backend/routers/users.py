@@ -109,7 +109,6 @@ def get_or_create_user(db: Session, user: UserCreate) -> User:
     db_user = User(
         nome=user.nome,
         email=user.email,
-        telefono=user.telefono,
         categoria=user.categoria,
         discord_tag=user.discord_tag
     )

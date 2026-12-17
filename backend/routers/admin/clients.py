@@ -80,7 +80,6 @@ def get_clienti(
             "email": c.email,
             "categoria": c.categoria,
             "discord": c.discord_tag,
-            "telefono": c.telefono,
             # Un cliente senza prenotazioni non compare nei raggruppamenti:
             # il default copre quel caso.
             "sessioni_totali": stats_prenotazioni.get(c.id, 0),

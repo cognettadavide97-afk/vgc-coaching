@@ -457,7 +457,7 @@ def test_anonimizzare_un_cliente_ripulisce_note_e_prenotazioni(db):
     vecchio = ORA - timedelta(days=800)   # oltre i 24 mesi di RETENTION_MONTHS
 
     utente = User(nome="Mario Rossi", email="mario.rossi@example.com",
-                  telefono="333123456", categoria="senior", created_at=vecchio)
+                  categoria="senior", created_at=vecchio)
     db.add(utente)
     db.commit()
     db.refresh(utente)
@@ -476,7 +476,6 @@ def test_anonimizzare_un_cliente_ripulisce_note_e_prenotazioni(db):
 
     db.refresh(utente)
     assert utente.nome == "Cliente anonimizzato"
-    assert utente.telefono is None
 
     assert db.query(ClientNote).count() == 0
 

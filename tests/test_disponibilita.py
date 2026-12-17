@@ -56,9 +56,9 @@ def google(monkeypatch):
     return impegni
 
 
-def regola(db, inizio, fine, giorno_settimana=1, attiva=True):
+def regola(db, inizio, fine, giorno_settimana=1):
     db.add(AvailabilityRule(giorno_settimana=giorno_settimana, ora_inizio=time(inizio),
-                            ora_fine=time(fine), durata_slot_ore=1, attiva=attiva))
+                            ora_fine=time(fine), durata_slot_ore=1))
     db.commit()
 
 
@@ -189,12 +189,6 @@ def test_con_google_irraggiungibile_non_esce_nessun_orario(db, monkeypatch):
 
     with pytest.raises(CalendarioNonRaggiungibile):
         calcola_disponibilita(db, INIZIO_GIORNO, FINE_GIORNO)
-
-
-def test_le_regole_non_attive_non_producono_ore(db):
-    regola(db, 15, 19, attiva=False)
-
-    assert calcola_disponibilita(db, INIZIO_GIORNO, FINE_GIORNO) == {1: [], 2: []}
 
 
 def test_le_ore_gia_passate_non_si_offrono(db):

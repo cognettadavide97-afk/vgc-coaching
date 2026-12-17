@@ -40,9 +40,9 @@ def google(monkeypatch):
     return impegni
 
 
-def regola(db, inizio, fine, giorno_settimana=0, attiva=True):
+def regola(db, inizio, fine, giorno_settimana=0):
     db.add(AvailabilityRule(giorno_settimana=giorno_settimana, ora_inizio=time(inizio),
-                            ora_fine=time(fine), durata_slot_ore=1, attiva=attiva))
+                            ora_fine=time(fine), durata_slot_ore=1))
     db.commit()
 
 
@@ -182,12 +182,6 @@ def test_le_ore_oltre_l_orizzonte_sono_libere_ma_non_in_vendita(db, monkeypatch)
     martedi = ore_del_giorno(giorni, MARTEDI)
     assert martedi["15:00"]["stato"] == "fuori_orizzonte"
     assert martedi["15:00"]["da_due_ore"] is True
-
-
-def test_le_regole_non_attive_non_compaiono(db):
-    regola(db, 15, 19, attiva=False)
-
-    assert ore_del_giorno(anteprima_settimana(db, LUNEDI), LUNEDI) == {}
 
 
 def test_con_google_irraggiungibile_l_anteprima_non_risponde(db, monkeypatch):

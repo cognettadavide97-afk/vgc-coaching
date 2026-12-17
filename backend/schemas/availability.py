@@ -58,7 +58,6 @@ class AvailabilityRuleResponse(BaseModel):
     ora_inizio: time
     ora_fine: time
     durata_slot_ore: int
-    attiva: bool
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

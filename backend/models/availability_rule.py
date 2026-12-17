@@ -5,7 +5,7 @@ produce si calcolano a ogni richiesta in `services/disponibilita_service.py`.
 Fino al pezzo 4.6a la regola generava invece slot salvati in anticipo.
 """
 
-from sqlalchemy import Column, Integer, Time, Boolean, DateTime
+from sqlalchemy import Column, Integer, Time, DateTime
 from backend.database import Base
 from backend.services.timezone_service import ora_utc_naive
 
@@ -26,10 +26,12 @@ class AvailabilityRule(Base):
 
     durata_slot_ore = Column(Integer, nullable=False, default=1)
 
-    # Il calcolo usa solo le regole attive, quindi metterla a False sospende
-    # la regola senza eliminarla. Nessun endpoint espone oggi la modifica di
-    # questo campo: una regola nasce attiva e per sospenderla serve
-    # intervenire sul database (decisione P6b).
-    attiva = Column(Boolean, default=True, nullable=False)
+    # Fino alla voce 36 qui c'era `attiva`, un interruttore per sospendere la
+    # regola senza eliminarla. Nessun endpoint lo scriveva e il pannello non
+    # aveva un bottone: per smettere di vendere un orario si elimina la
+    # regola, per una pausa a date fisse si mette un blocco (P6b = A).
+    # Nel database la colonna resta fino al 36b, con il default 1 messo dalla
+    # migrazione del 36a: è NOT NULL, e senza un default del database MySQL
+    # rifiuterebbe (1364) le regole create da questo codice, che non la nomina.
 
     created_at = Column(DateTime, default=ora_utc_naive)
