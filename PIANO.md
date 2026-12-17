@@ -5,9 +5,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio):
-- [ ] 73 — Nessun limite alla dimensione del corpo di una richiesta: i `max_length` del 9.3 si applicano dopo che il
-  server ha letto tutto il JSON. Limite dello sportello di Railway non verificato. Trovato nella prima analisi della 49,
-  annotato il 15/12
 - [ ] 74 — Nessun documento vivo descrive il ripristino di un backup: `backup_service.py:76-77` dice solo
   `mysql nome_db < backup.sql`. Il dump riporta anche `alembic_version`, quindi fino al riavvio dell'app il codice gira su
   uno schema più vecchio: con un backup anteriore al 36a la creazione di regole dà 1364 e le regole spente tornano in

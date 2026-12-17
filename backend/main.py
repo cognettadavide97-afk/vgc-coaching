@@ -26,7 +26,7 @@ logging.basicConfig(level=LOG_LEVEL, format=LOG_FORMAT)
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -235,6 +235,87 @@ class ClienteDietroRailway:
                 scope["scheme"] = "https"
         await self.app(scope, receive, send)
 
+
+# Tetto alla dimensione del corpo di una richiesta (voce 73).
+#
+# FastAPI legge e decodifica tutto il corpo prima di chiamare l'endpoint, e
+# nessuno strato prima di lui lo limita: né Railway (nessun limite
+# documentato, confermato dallo staff), né uvicorn, né questa versione di
+# Starlette. I max_length degli schemi agiscono dopo la lettura, un campo in
+# più che Pydantic ignora può essere grande quanto si vuole, e il 5/minute
+# scatta dentro l'endpoint, quindi dopo la lettura, e non conta i 422: otto
+# invii da 5 MB venivano letti tutti, e abbastanza memoria occupata fa
+# riavviare il contenitore.
+#
+# 256 KiB (decisione del 17/12): il corpo legittimo più grande è una nota del
+# pannello, che MySQL tiene fino a 65.535 byte e che in JSON, con gli a-capo
+# scritti in due caratteri, arriva a ~128 KiB; il modulo pubblico più pesante
+# sta sotto i 34 KiB anche nel caso peggiore. Il doppio della nota basta.
+LIMITE_CORPO = 256 * 1024
+
+
+class CorpoLimitato:
+    """Middleware ASGI: 413 se il corpo supera LIMITE_CORPO, prima che FastAPI lo legga."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        # Se la dimensione è dichiarata e troppo grande, il corpo non si legge
+        # nemmeno. La dichiarazione però non basta: un corpo a pezzi
+        # (Transfer-Encoding: chunked) non ne ha, quindi si contano i byte.
+        dichiarata = [v for k, v in scope["headers"] if k == b"content-length"]
+        troppo = bool(dichiarata) and dichiarata[0].isdigit() and int(dichiarata[0]) > LIMITE_CORPO
+        pezzi, letti = [], 0
+        while not troppo:
+            messaggio = await receive()
+            # Il cliente se n'è andato a metà invio (rete caduta, pagina
+            # chiusa): la disconnessione passa a FastAPI, che reagisce come
+            # faceva prima del tetto. Uscire senza chiamarlo lasciava
+            # rivalida_sempre_i_file senza risposta, con un traceback "No
+            # response returned" nel log a ogni invio interrotto.
+            if messaggio["type"] == "http.disconnect":
+                async def disconnesso():
+                    return messaggio
+                return await self.app(scope, disconnesso, send)
+            pezzi.append(messaggio.get("body", b""))
+            letti += len(pezzi[-1])
+            troppo = letti > LIMITE_CORPO
+            if not messaggio.get("more_body", False):
+                break
+
+        # La risposta la dà il middleware stesso. Sollevare un'HTTPException
+        # dal receive sembrerebbe più corto, ma dietro SlowAPIMiddleware, che
+        # è un BaseHTTPMiddleware, l'eccezione arriva avvolta in un gruppo e
+        # FastAPI risponde 400 "There was an error parsing the body" (provato).
+        if troppo:
+            risposta = JSONResponse({"detail": "corpo_troppo_grande"}, status_code=413)
+            return await risposta(scope, receive, send)
+
+        # Sotto la soglia il corpo, già letto, si consegna intero a FastAPI in
+        # un solo messaggio; le chiamate successive vanno al receive vero, da
+        # cui arriva la disconnessione. GET e statici hanno un corpo vuoto:
+        # passano subito, senza attese.
+        corpo = b"".join(pezzi)
+        consegnato = False
+
+        async def ripeti():
+            nonlocal consegnato
+            if consegnato:
+                return await receive()
+            consegnato = True
+            return {"type": "http.request", "body": corpo, "more_body": False}
+
+        await self.app(scope, ripeti, send)
+
+
+# Registrato prima di ClienteDietroRailway, quindi dentro di lui ma fuori da
+# CORS e dal rate limit: scatta prima di ogni lettura, e il log di accesso di
+# un 413 mostra già l'IP vero del cliente, non quello dello sportello.
+app.add_middleware(CorpoLimitato)
 
 # Registrato dopo SlowAPIMiddleware, quindi più esterno (l'ultimo aggiunto
 # avvolge gli altri): il rate limit calcola la sua chiave in quel middleware

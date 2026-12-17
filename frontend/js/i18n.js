@@ -396,7 +396,11 @@ async function leggiErrore(res) {
     // con type "string_too_long", e ha il suo messaggio: "controlla l'email"
     // porterebbe fuori strada chi ha scritto note troppo lunghe. Un'email
     // troppo lunga dà invece type "too_long", e il messaggio dell'email.
+    // 413 è il tetto alla dimensione della richiesta (voce 73, CorpoLimitato
+    // in main.py): da un modulo vero ci arriva solo chi ha incollato un testo
+    // enorme, quindi il messaggio è quello del testo troppo lungo.
     if (res.status === 429) return { codice: null, messaggio: t('too_many_requests_error') };
+    if (res.status === 413) return { codice: null, messaggio: t('text_too_long_error') };
     const { detail } = await res.json().catch(() => ({}));
     if (Array.isArray(detail) && detail.some(e => e.type === 'string_too_long')) {
         return { codice: null, messaggio: t('text_too_long_error') };

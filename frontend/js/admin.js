@@ -196,6 +196,12 @@ async function chiamaApi(url, opzioni = {}) {
     // "Field required" ripetuto non direbbe quale manca). Un corpo che non è
     // JSON (per esempio la pagina d'errore del proxy di Railway) lascia solo
     // lo stato.
+    // 413 è il tetto alla dimensione della richiesta (voce 73, CorpoLimitato
+    // in main.py), il cui detail è un codice, non una frase: nel pannello ci
+    // arriva solo una nota enorme.
+    if (res.status === 413) {
+        throw Object.assign(new Error('Testo troppo lungo: accorcialo e riprova.'), { status: 413 });
+    }
     const { detail } = await res.json().catch(() => ({}));
     const messaggio = typeof detail === 'string' ? detail
         : Array.isArray(detail) ? detail.map(p => `${p.loc[p.loc.length - 1]}: ${p.msg}`).join('; ')
