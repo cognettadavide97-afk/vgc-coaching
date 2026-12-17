@@ -5,10 +5,6 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
-- [ ] 77 — Da osservare: lo scope `calendar.events` (voce 35, 62f39d8, online dal 17/12) è provato dal vivo solo in
-  lettura. Alla prima prenotazione vera, nei Deploy Logs: "Evento creato (prenotazione N)" e, se annullata, "Evento …
-  eliminato dal calendario"; "Errore Google Calendar" o "Errore eliminazione evento" = permesso insufficiente
-  (`calendar_service.py:176-180`, `:248-262`). Si chiude con l'osservazione
 - [ ] 78 — Da osservare: la procedura di ripristino (voce 74) dice che sul piano Hobby i file su Drive sono l'unica
   copia, ma la documentazione di Railway non lo conferma. Guardare, senza toccare, se il servizio MySQL ha la scheda
   Backups: se c'è, aggiungere un backup di Railway prima dell'import (passo 8, `backup_service.py`)
