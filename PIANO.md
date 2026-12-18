@@ -5,6 +5,10 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
+- [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
+  dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto, nei Deploy Logs: "Email di attivazione pacchetto inviata
+  (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
+  (`email_service.py`, `invia_pacchetto_attivato`). Si chiude con l'osservazione
 - [ ] 79 — Priorità alta. Non esiste lo spostamento di una prenotazione: oggi si annulla e il cliente riprenota, e nel
   mezzo l'ora nuova può prenderla un altro. Lo spostamento deve riservare l'ora nuova e liberare la vecchia nella stessa
   transazione (stessa riserva di `create_booking`) e spostare l'evento su Google Calendar. Prima decisione aperta: chi
