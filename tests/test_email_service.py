@@ -91,6 +91,29 @@ def test_la_conferma_della_richiesta_dice_che_il_pacchetto_non_e_attivo(monkeypa
     assert "regular price" in catturato["corpo"]
 
 
+def test_l_email_di_attivazione_spiega_come_usare_il_pacchetto(monkeypatch):
+    # Voce 80b. Il pacchetto appartiene alla riga del cliente con questa
+    # email, e il login Discord ritrova quella riga solo se l'email di
+    # Discord è la stessa: con un'altra il pacchetto non comparirebbe.
+    catturato = cattura_corpo_html(monkeypatch)
+
+    email_service.invia_pacchetto_attivato(
+        email_cliente="peach@example.com",
+        nome_cliente="<b>Peach</b>",
+        nome_pacchetto="Competitive Intro",
+        sessioni_totali=2,
+        durata_sessione_ore=2,
+        riferimento="pacchetto 3"
+    )
+
+    assert catturato["destinatario"] == "peach@example.com"
+    assert "Competitive Intro" in catturato["corpo"]
+    assert "2 sessions, 2 hours each" in catturato["corpo"]
+    assert "Discord" in catturato["corpo"]
+    assert "peach@example.com" in catturato["corpo"]
+    assert "<b>Peach</b>" not in catturato["corpo"]
+
+
 TESTO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy\r\n<script>x</script>\nTera Type: Fairy"
 ATTESO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy<br>\n&lt;script&gt;x&lt;/script&gt;<br>\nTera Type: Fairy"
 
@@ -335,6 +358,7 @@ INVII_AL_CLIENTE = [
     ("invia_promemoria_cliente", dict(nome_cliente="Mario", data_slot="15/07/2030", ora_slot="15:00", durata=1)),
     ("invia_conferma_richiesta_consulenza", dict(nome_cliente="Mario")),
     ("invia_conferma_richiesta_pacchetto", dict(nome_cliente="Mario", nome_pacchetto="Pacchetto 5")),
+    ("invia_pacchetto_attivato", dict(nome_cliente="Mario", nome_pacchetto="Pacchetto 5", sessioni_totali=2, durata_sessione_ore=2)),
     ("invia_richiesta_recensione", dict(nome_cliente="Mario", link_recensione="https://example.com/r")),
 ]
 

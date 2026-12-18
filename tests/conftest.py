@@ -167,6 +167,7 @@ def integrazioni_esterne_finte(monkeypatch):
     import backend.routers.booking as booking_router
     import backend.routers.consulenza as consulenza_router
     import backend.routers.pacchetti_richieste as pacchetti_richieste_router
+    import backend.routers.admin.packages as packages_router
 
     monkeypatch.setattr(booking_router, "crea_evento_calendario", lambda **kwargs: None)
     # None significa "evento non creato", e create_booking avvisa il coach
@@ -188,6 +189,9 @@ def integrazioni_esterne_finte(monkeypatch):
     monkeypatch.setattr(pacchetti_richieste_router, "invia_conferma_richiesta_pacchetto", lambda **kwargs: None)
     monkeypatch.setattr(pacchetti_richieste_router, "invia_notifica_richiesta_pacchetto_admin", lambda **kwargs: None)
     monkeypatch.setattr(pacchetti_richieste_router, "invia_richiesta_pacchetto_discord", lambda **kwargs: None)
+
+    # Voce 80b: l'email al cliente quando il coach assegna un pacchetto.
+    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", lambda **kwargs: None)
 
 
 @pytest.fixture(autouse=True)

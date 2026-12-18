@@ -419,6 +419,45 @@ def test_data_pacchetto_in_ora_italiana(client, db):
     assert res.json()[0]["created_at"] == "15/07/2026 00:30"
 
 
+def test_assegnare_un_pacchetto_avvisa_il_cliente(client, db, monkeypatch):
+    """Voce 80: senza questa email il cliente non sapeva quando il pacchetto
+    diventava spendibile, e prenotava prima a prezzo pieno."""
+    import backend.routers.admin.packages as packages_router
+    inviate = []
+    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", lambda **kwargs: inviate.append(kwargs))
+    utente = crea_utente(client)
+
+    res = client.post("/admin/pacchetti", headers=admin_headers(),
+                      json={"user_id": utente["id"], "tipo": "intro"})
+
+    assert res.status_code == 200, res.text
+    assert len(inviate) == 1
+    assert inviate[0]["email_cliente"] == "mario@example.com"
+    assert inviate[0]["nome_pacchetto"] == "Competitive Intro"
+    assert inviate[0]["sessioni_totali"] == res.json()["sessioni_totali"]
+    assert inviate[0]["durata_sessione_ore"] == res.json()["durata_sessione_ore"]
+    assert inviate[0]["riferimento"] == f"pacchetto {res.json()['id']}"
+
+
+def test_il_pacchetto_resta_assegnato_se_l_email_non_parte(client, db, monkeypatch):
+    """Il pacchetto è pagato: un guasto di Gmail non deve annullarlo."""
+    import backend.routers.admin.packages as packages_router
+    import backend.services.email_service as email_service
+
+    def gmail_guasto(destinatario, oggetto, corpo_html):
+        raise RuntimeError("Gmail non raggiungibile")
+
+    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", email_service.invia_pacchetto_attivato)
+    monkeypatch.setattr(email_service, "_invia_via_gmail", gmail_guasto)
+    utente = crea_utente(client)
+
+    res = client.post("/admin/pacchetti", headers=admin_headers(),
+                      json={"user_id": utente["id"], "tipo": "intro"})
+
+    assert res.status_code == 200, res.text
+    assert db.query(Package).filter(Package.user_id == utente["id"]).count() == 1
+
+
 def test_la_lista_clienti_non_contiene_il_telefono(client, db):
     """Voce 36 (P6a = A): il pannello non lo mostrava, e nessun modulo lo raccoglie."""
     crea_utente(client)

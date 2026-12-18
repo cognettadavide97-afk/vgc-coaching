@@ -8,6 +8,7 @@ from backend.models.package import Package
 from backend.schemas.package import PackageCreate, PackageResponse
 from backend.routers.admin import get_admin
 from backend.services.listino_service import CATALOGO_PACCHETTI
+from backend.services.email_service import invia_pacchetto_attivato
 from typing import List
 
 router = APIRouter()
@@ -52,4 +53,16 @@ def crea_pacchetto(
     db.add(db_pacchetto)
     db.commit()
     db.refresh(db_pacchetto)
+
+    # Dopo il commit: il pacchetto è pagato, e un guasto di Gmail non deve
+    # annullarlo (l'invio comunque non solleva eccezioni). Senza questa
+    # email il cliente non sapeva quando poteva spenderlo (voce 80).
+    invia_pacchetto_attivato(
+        email_cliente=utente.email,
+        nome_cliente=utente.nome,
+        nome_pacchetto=dati_catalogo["nome"],
+        sessioni_totali=db_pacchetto.sessioni_totali,
+        durata_sessione_ore=db_pacchetto.durata_sessione_ore,
+        riferimento=f"pacchetto {db_pacchetto.id}"
+    )
     return db_pacchetto

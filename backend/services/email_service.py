@@ -347,6 +347,46 @@ def invia_notifica_richiesta_pacchetto_admin(
         logger.exception("Errore notifica admin richiesta pacchetto")
 
 
+def invia_pacchetto_attivato(
+    email_cliente: str,
+    nome_cliente: str,
+    nome_pacchetto: str,
+    sessioni_totali: int,
+    durata_sessione_ore: int,
+    riferimento: str
+):
+    """Avvisa il cliente che il coach gli ha assegnato il pacchetto (voce 80).
+
+    Senza questa email il cliente non sapeva quando il pacchetto diventava
+    spendibile, e il 18/12 uno ha prenotato prima, a prezzo pieno. L'avviso
+    sull'email di Discord non è un dettaglio: il pacchetto appartiene alla
+    riga del cliente con questa email, e il login Discord ritrova quella
+    riga solo se l'email dell'account Discord è la stessa
+    (routers/discord_auth.py). Con un'altra nascerebbe un cliente nuovo,
+    senza pacchetto.
+    """
+    corpo = f"""
+            <h2 style="color: #1a1a2e;">Your package is active</h2>
+            <p>Hi <strong>{_escape(nome_cliente)}</strong>,</p>
+            <p>Payment has been confirmed and your <strong>{nome_pacchetto}</strong> package is now active: {sessioni_totali} sessions, {durata_sessione_ore} hours each.</p>
+
+            <div style="background: white; border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0; border-left: 4px solid #e74c3c;">
+                <h3 style="margin-top: 0; color: #555;">How to book your sessions</h3>
+                <p>Log in on the website with Discord, choose a {durata_sessione_ore}-hour session and select the option to use a session from the package: the session will be free of charge.</p>
+                <p>Please make sure your Discord account uses this email address (<strong>{_escape(email_cliente)}</strong>): otherwise the package will not appear when you book.</p>
+            </div>
+
+            <p>For any question, just reply to this email.</p>
+    """
+    corpo_email = _template_cliente(corpo)
+
+    try:
+        _invia_via_gmail(email_cliente, "Your package is active", corpo_email)
+        logger.info("Email di attivazione pacchetto inviata (%s)", riferimento)
+    except Exception:
+        logger.exception("Errore invio email di attivazione pacchetto (%s)", riferimento)
+
+
 def invia_richiesta_recensione(email_cliente: str, nome_cliente: str, link_recensione: str, riferimento: str):
     """
     Mandata una volta sola dopo che la sessione è passata (vedi il job

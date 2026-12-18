@@ -63,7 +63,7 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   collation, bulk delete e locking di riga restano diversi: si prova sul MySQL locale. Le righe in cima,
   **prima di ogni import del backend**, svuotano le 11 credenziali delle integrazioni e puntano
   `DATABASE_URL` a SQLite: spostate dopo gli import non hanno più effetto. La fixture `rete_esterna_bloccata`
-  fa fallire ogni connessione fuori dal loopback (voce 51). Le undici funzioni no-op di
+  fa fallire ogni connessione fuori dal loopback (voce 51). Le dodici funzioni no-op di
   `integrazioni_esterne_finte` restano solo per log puliti: una suite verde non dice nulla su quelle
   integrazioni. `agenda_google_vuota` e `orizzonte_aperto` invece servono al funzionamento (4.4): senza,
   ogni prenotazione dei test darebbe 503 o cadrebbe fuori orizzonte. Lo schema dei test nasce da
