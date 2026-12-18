@@ -5,6 +5,22 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
+- [ ] 82 — Priorità alta, comprende la 79. Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa
+  completa del 18/12 nel commit che annota questa voce). Tre cose che dovrebbero essere legate sono separate: la
+  richiesta (non salvata, senza login, legata all'email scritta: `pacchetti_richieste.py:26-57`), il pacchetto (legato
+  alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
+  `discord_auth.py:163`). Difetti alti: pacchetto non annullabile né stornabile (solo GET e POST,
+  `admin/packages.py:20,28`; FK senza ondelete, `models/booking.py:62`) e regola mancante per le sue prenotazioni
+  future; righe doppie form/Discord, col pacchetto su una riga irraggiungibile (e il consiglio sull'email di Discord
+  dell'80b serve solo prima del primo login, `email_service.py:376`); email del cliente non correggibile (caso 550 del
+  18/12); richiesta non registrata, il coach ritrova il cliente a mano (`admin/clients.py:38-43`); sessione a prezzo
+  pieno non convertibile in sessione del pacchetto, che altrimenti conta due volte negli incassi
+  (`incasso_service.py:45-49`). Medi: incasso alla data di assegnazione; nessuna scadenza, la retention perde i crediti
+  residui (`retention_service.py:48-60`); assegnazione doppia; il sito parte da 1 ora e la casella del pacchetto parte
+  non spuntata (`app.js:25`, `:617`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
+  coach non può prenotare per il cliente; legame pacchetto-prenotazioni invisibile. Bassi: contatore non correggibile,
+  scelta casuale fra più pacchetti (`app.js:625`), assegnazione a righe anonimizzate. Da progettare a pezzi, una
+  decisione alla volta
 - [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
   dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto, nei Deploy Logs: "Email di attivazione pacchetto inviata
   (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
