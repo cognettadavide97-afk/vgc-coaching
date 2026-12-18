@@ -363,12 +363,14 @@
 
     <!--
         Vetrina pacchetti — ogni card ha un bottone "Select this package"
-        che apre un mini-form di richiesta (nome/email/Discord/messaggio,
+        che apre un mini-form di richiesta (messaggio facoltativo,
         POST /pacchetti-richieste/): il progetto non gestisce pagamenti
         in-app, quindi questo NON attiva davvero il pacchetto — manda solo
-        i contatti al coach, che lo assegna per davvero da
+        la richiesta al coach, che lo assegna per davvero da
         /admin/pacchetti dopo aver ricevuto il pagamento concordato
-        privatamente. Vedi selezionaPacchetto() in app.js.
+        privatamente. Dalla voce 82a serve il login Discord: nome, email e
+        tag non si scrivono più a mano, vengono dall'account. Vedi il
+        gestore di .pacchetto-select-btn in app.js.
 
         Nome, dettagli e prezzi delle card li scrive app.js leggendo
         GET /listino/ (pezzo 5.2); qui restano solo le descrizioni, che sono
@@ -424,21 +426,11 @@
             package" sopra — nascosto finché non se ne clicca uno. Quale
             pacchetto sia stato scelto è mostrato in #pacchetto-selezionato-nome
             e mandato al backend tramite state.pacchettoRichiestaTipo (vedi app.js).
+            Senza login il messaggio è nascosto e il bottone porta su Discord
+            (aggiornaFormPacchetto in app.js, voce 82a).
         -->
         <form id="pacchetto-form" class="pacchetto-request-form" style="display:none">
             <p><strong data-i18n="pkg_selected_label">Selected package:</strong> <span id="pacchetto-selezionato-nome"></span></p>
-            <div class="form-group">
-                <label for="pacchetto-nome" data-i18n="label_name">Name *</label>
-                <input type="text" id="pacchetto-nome" placeholder="Ash Ketchum" required>
-            </div>
-            <div class="form-group">
-                <label for="pacchetto-email" data-i18n="label_email_required">Email *</label>
-                <input type="email" id="pacchetto-email" placeholder="ash@pokemon.com" required>
-            </div>
-            <div class="form-group">
-                <label for="pacchetto-discord" data-i18n="label_discord_tag">Discord Tag</label>
-                <input type="text" id="pacchetto-discord" placeholder="ash_ketchum">
-            </div>
             <div class="form-group">
                 <label for="pacchetto-messaggio" data-i18n="label_message_optional">Message (optional)</label>
                 <textarea id="pacchetto-messaggio" rows="2"></textarea>

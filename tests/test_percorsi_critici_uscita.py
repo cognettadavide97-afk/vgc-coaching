@@ -533,8 +533,9 @@ def test_un_link_mascherato_del_cliente_arriva_come_testo(monkeypatch, invia, ar
     """
     Voce 49, pezzo 9.4: nel canale del coach un "[testo](url)" scritto dal
     cliente diventava un link cliccabile, dentro un messaggio che sembra del
-    sistema. Consulenza e pacchetto non chiedono il login: chiunque poteva
-    farlo. Con un backslash davanti a "[" Discord mostra il testo identico,
+    sistema. La consulenza non chiede il login (il pacchetto lo chiede dalla
+    voce 82a, ma il messaggio resta testo libero di un estraneo): chiunque
+    poteva farlo. Con un backslash davanti a "[" Discord mostra il testo identico,
     ma non cliccabile.
     """
     post = PostFinto()

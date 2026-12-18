@@ -39,9 +39,11 @@ def _neutralizza_link(testo: str) -> str:
     r"""Rende non cliccabile un link mascherato "[testo](url)" scritto dal cliente.
 
     Nel canale del coach un link mascherato mostra un testo e porta altrove,
-    dentro un messaggio che sembra del sistema: i moduli di consulenza e
-    pacchetto non chiedono il login, e chiunque poteva scrivere
-    "[Conferma la sessione](https://sito-falso)" (pezzo 9.4, voce 49).
+    dentro un messaggio che sembra del sistema: il modulo di consulenza non
+    chiede il login, e chiunque poteva scrivere
+    "[Conferma la sessione](https://sito-falso)" (pezzo 9.4, voce 49). Vale
+    anche per la richiesta di pacchetto, che dalla voce 82a chiede il login:
+    un cliente con l'account resta un estraneo che scrive testo libero.
     Per Discord un backslash davanti a un simbolo vuol dire "mostralo così
     com'è": con "\[" il testo resta identico e il link non nasce. Un "["
     alla volta, non un blocco "[...](...)": così anche due link sulla stessa

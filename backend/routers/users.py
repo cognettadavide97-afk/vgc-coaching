@@ -98,9 +98,10 @@ def get_or_create_user(db: Session, user: UserCreate) -> User:
 
     L'unicità dell'email impedirebbe comunque un secondo inserimento: il
     vincolo viene trasformato in un comportamento utile invece che in un
-    errore. La usano i moduli pubblici di consulenza e di richiesta
-    pacchetto (consulenza.py, pacchetti_richieste.py), che non chiedono il
-    login: l'utente trovato o creato non viene mai restituito al chiamante.
+    errore. La usa il modulo pubblico di consulenza (consulenza.py), che non
+    chiede il login: l'utente trovato o creato non viene mai restituito al
+    chiamante. Fino alla voce 82a la usava anche la richiesta di pacchetto,
+    che da allora chiede il login e prende il cliente dal cookie.
     """
     existing = db.query(User).filter(User.email == user.email).first()
     if existing:

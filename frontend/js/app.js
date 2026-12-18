@@ -170,9 +170,22 @@ function showLoginButton() {
 // da Discord. Ha anche data-i18n="continue_btn", per il testo prima che si
 // sappia se c'è un login: applyTranslations() lo rimette a "Continua" a ogni
 // cambio lingua, e il gestore di 'langchange' in fondo al file lo ricorregge.
+// È il punto raggiunto in entrambi gli stati di login, quindi aggiorna anche
+// il form del pacchetto, che ha lo stesso problema.
 function aggiornaPulsanteContinua() {
     document.getElementById('btn-to-step2').textContent =
         t(studentLoggedIn ? 'continue_btn' : 'continue_login_btn');
+    aggiornaFormPacchetto();
+}
+
+// Dalla voce 82a chiedere un pacchetto richiede il login: senza, il bottone
+// dice che si passa da Discord e il messaggio resta nascosto, perché il
+// redirect al login lo perderebbe.
+function aggiornaFormPacchetto() {
+    document.getElementById('btn-invia-pacchetto').textContent =
+        t(studentLoggedIn ? 'pkg_request_submit' : 'pkg_request_login_btn');
+    document.getElementById('pacchetto-messaggio').closest('.form-group').style.display =
+        studentLoggedIn ? '' : 'none';
 }
 
 // La scelta fatta prima di andare su Discord, per ritrovarla al ritorno:
@@ -414,7 +427,7 @@ async function logoutStudent() {
     // profilo spariscono dal form (su un computer condiviso li vedrebbe il
     // prossimo).
     state.profilo = null;
-    ['nome', 'email', 'categoria'].forEach(id => { document.getElementById(id).value = ''; });
+    ['nome', 'email', 'categoria', 'pacchetto-messaggio'].forEach(id => { document.getElementById(id).value = ''; });
     // Anche la scelta riparte da zero, con gli orari ricaricati: dopo una
     // prenotazione appena fatta, l'orario preso resterebbe selezionato.
     state.selectedStart = null;
@@ -821,7 +834,8 @@ document.getElementById('btn-invia-consulenza').addEventListener('click', async 
 // ─── SELEZIONE PACCHETTO ───────────────────────────────────────
 // I pulsanti delle card aprono un unico form condiviso, ricordando quale
 // pacchetto è stato scelto. Come la consulenza, non attiva nulla: invia
-// una richiesta che il coach evade dopo il pagamento.
+// una richiesta che il coach evade dopo il pagamento. A differenza della
+// consulenza serve il login (voce 82a).
 document.querySelectorAll('.pacchetto-select-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         state.pacchettoRichiestaTipo = btn.dataset.tipo;
@@ -839,34 +853,48 @@ document.querySelectorAll('.pacchetto-select-btn').forEach(btn => {
 document.getElementById('btn-invia-pacchetto').addEventListener('click', async () => {
     const btn = document.getElementById('btn-invia-pacchetto');
     const esito = document.getElementById('pacchetto-esito');
-    const nome = document.getElementById('pacchetto-nome').value.trim();
-    const email = document.getElementById('pacchetto-email').value.trim();
 
-    if (!nome || !email) {
-        alert(t('name_email_required'));
+    // Disattivato prima dell'attesa: un doppio clic mentre il profilo arriva
+    // farebbe partire due richieste, cioè due email e due messaggi al coach.
+    btn.disabled = true;
+
+    // Come il "Continua" del passo 1: senza aspettare il profilo, chi ha già
+    // il login verrebbe mandato su Discord per niente. Non vaiAlLogin(): la
+    // scelta che salva è quella della prenotazione, e al ritorno
+    // ripristinaScelta segnalerebbe un orario "non più disponibile". Al
+    // ritorno da Discord il pacchetto si riseleziona dalla card: ricordarlo
+    // chiederebbe un secondo ripristino, che aspetti anche il listino.
+    await avvio;
+    if (!studentLoggedIn) {
+        btn.disabled = false;
+        window.location.href = '/auth/discord/login';
         return;
     }
 
-    btn.disabled = true;
     btn.textContent = t('sending');
 
     try {
         const res = await fetch('/pacchetti-richieste/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            // Nome, email e tag li prende il server dall'account (voce 82a).
             body: JSON.stringify({
-                nome,
-                email,
-                discord_tag: document.getElementById('pacchetto-discord').value.trim(),
                 tipo: state.pacchettoRichiestaTipo,
                 messaggio: document.getElementById('pacchetto-messaggio').value.trim()
             })
         });
 
         if (!res.ok) {
-            // Un'email scritta male (422) o troppe richieste (429) hanno il
-            // loro messaggio: "Riprova" non basterebbe a risolverle.
-            esito.textContent = (await leggiErrore(res)).messaggio;
+            // Un testo troppo lungo (422) o troppe richieste (429) hanno il
+            // loro messaggio: "Riprova" non basterebbe a risolverle. Una
+            // sessione scaduta nel frattempo riporta il form allo stato senza
+            // login, con il bottone che porta su Discord.
+            const { codice, messaggio } = await leggiErrore(res);
+            if (codice === 'login_richiesto') {
+                studentLoggedIn = false;
+                showLoginButton();
+            }
+            esito.textContent = messaggio;
             return;
         }
 
@@ -879,7 +907,7 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
         esito.textContent = t('generic_error');
     } finally {
         btn.disabled = false;
-        btn.textContent = t('pkg_request_submit');
+        aggiornaFormPacchetto();
     }
 });
 

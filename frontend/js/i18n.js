@@ -144,6 +144,7 @@ const TRANSLATIONS = {
         pkg_select_btn: 'Select this package',
         pkg_selected_label: 'Selected package:',
         pkg_request_submit: 'Request this package',
+        pkg_request_login_btn: 'Log in with Discord to request this package',
         pkg_request_sent: 'Request sent. The package is not active yet: it will be activated once payment has been confirmed, and you will be notified by email. Sessions booked before activation are charged at the regular price.',
         request_sent: "Request sent! We'll contact you shortly.",
 
@@ -309,6 +310,7 @@ const TRANSLATIONS = {
         pkg_select_btn: 'Seleziona questo pacchetto',
         pkg_selected_label: 'Pacchetto selezionato:',
         pkg_request_submit: 'Richiedi questo pacchetto',
+        pkg_request_login_btn: 'Accedi con Discord per richiedere il pacchetto',
         pkg_request_sent: "Richiesta inviata. Il pacchetto non è ancora attivo: verrà attivato dopo la conferma del pagamento e l'attivazione sarà comunicata via email. Le sessioni prenotate prima dell'attivazione si intendono a prezzo pieno.",
         request_sent: 'Richiesta inviata! Ti contatteremo a breve.',
 

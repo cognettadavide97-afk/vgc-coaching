@@ -7,20 +7,22 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
 - [ ] 82 — Priorità alta, comprende la 79. Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa
   completa del 18/12 nel commit che annota questa voce). Tre cose che dovrebbero essere legate sono separate: la
-  richiesta (non salvata, senza login, legata all'email scritta: `pacchetti_richieste.py:26-57`), il pacchetto (legato
+  richiesta (non salvata; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
   alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
-  `discord_auth.py:163`). Difetti alti: pacchetto non annullabile né stornabile (solo GET e POST,
+  `discord_auth.py:164`). Difetti alti: pacchetto non annullabile né stornabile (solo GET e POST,
   `admin/packages.py:20,28`; FK senza ondelete, `models/booking.py:62`) e regola mancante per le sue prenotazioni
   future; righe doppie form/Discord, col pacchetto su una riga irraggiungibile (e il consiglio sull'email di Discord
-  dell'80b serve solo prima del primo login, `email_service.py:376`); email del cliente non correggibile (caso 550 del
+  dell'80b serve solo prima del primo login, `email_service.py:376`: si toglie nell'82a-2); email del cliente non correggibile (caso 550 del
   18/12); richiesta non registrata, il coach ritrova il cliente a mano (`admin/clients.py:38-43`); sessione a prezzo
   pieno non convertibile in sessione del pacchetto, che altrimenti conta due volte negli incassi
   (`incasso_service.py:45-49`). Medi: incasso alla data di assegnazione; nessuna scadenza, la retention perde i crediti
   residui (`retention_service.py:48-60`); assegnazione doppia; il sito parte da 1 ora e la casella del pacchetto parte
-  non spuntata (`app.js:25`, `:617`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
+  non spuntata (`app.js:25`, `:630`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
   coach non può prenotare per il cliente; legame pacchetto-prenotazioni invisibile. Bassi: contatore non correggibile,
-  scelta casuale fra più pacchetti (`app.js:625`), assegnazione a righe anonimizzate. Da progettare a pezzi, una
-  decisione alla volta
+  scelta casuale fra più pacchetti (`app.js:638`), assegnazione a righe anonimizzate. Da progettare a pezzi, una
+  decisione alla volta. Fatto: 82a-1, la richiesta chiede il login Discord (decisione del 18/12). Prossimo: 82a-2, il
+  pannello rifiuta l'assegnazione a righe senza `discord_id` (decisione aperta: 409 o no; prima, query di sola lettura
+  in produzione sui pacchetti con crediti su righe senza Discord)
 - [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
   dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto, nei Deploy Logs: "Email di attivazione pacchetto inviata
   (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
@@ -39,11 +41,11 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   interpolazione: una password con caratteri codificati (`%21`) fa fallire ogni migrazione all'avvio con un
   `ValueError` (provato il 17/12). Le password generate da Railway oggi non ne hanno. Trovato nella prova della 74,
   annotato il 17/12
-- [ ] 72 — Due moduli pubblici (consulenza, pacchetto) inviati insieme con la stessa email nuova: `get_or_create_user`
-  controlla e poi inserisce (`users.py:105-117`), il secondo urta l'unicità dell'email e riceve un 500. Nessun dato
-  perso. Trovato nella prima analisi della 49, annotato il 15/12
+- [ ] 72 — Due richieste di consulenza inviate insieme con la stessa email nuova: `get_or_create_user` controlla e poi
+  inserisce (`users.py:106-118`), la seconda urta l'unicità dell'email e riceve un 500. Nessun dato perso. Dall'82a-1
+  la richiesta di pacchetto non passa più di qui. Trovato nella prima analisi della 49, annotato il 15/12
 - [ ] 68 — Login Discord: l'email di Discord entra in `users.email` (VARCHAR 100) senza controllo di lunghezza
-  (`discord_auth.py:187-190`). Un account nuovo con email oltre 100 caratteri darebbe 1406, cioè un 500 sul callback.
+  (`discord_auth.py:188-191`). Un account nuovo con email oltre 100 caratteri darebbe 1406, cioè un 500 sul callback.
   Non verificato che Discord ammetta email così lunghe. Trovato il 15/12 nel piano del 9.3. Insieme alla 75: stesso difetto, lunghezza contro colonna
 - [ ] 75 — Testi del pannello senza limite di lunghezza nello schema, più lunghi di quanto MySQL accetti: un
   salvataggio troppo lungo dà 1406, cioè un 500, invece di un 422 con il campo. `BookingNoteUpdate.note`
@@ -53,8 +55,8 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   il 413 della voce 73. Trovato nell'analisi della 73, annotato il 17/12
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
-  `calendar_service.py:111-113` contro `clients.py:108-110`, `models/users.py:14-16` contro `users.py:105-118`,
-  `{used}` che riceve le sessioni residue (`app.js:631`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
+  `calendar_service.py:111-113` contro `clients.py:108-110`, `models/users.py:14-16` contro `users.py:106-119`,
+  `{used}` che riceve le sessioni residue (`app.js:644`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:39`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test;
   README citato in `style.css:74`; `reauth_drive.py:16-18` (nessun controllo del token Drive: c'è la sonda della domenica). Insieme alla 54: pulizia

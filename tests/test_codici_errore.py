@@ -98,3 +98,12 @@ def test_la_richiesta_di_pacchetto_dice_che_il_pacchetto_non_e_attivo():
         assert riga, lingua
         for frammento in attesi[lingua]:
             assert frammento in riga.group(1), (lingua, frammento)
+
+
+def test_senza_login_il_bottone_della_richiesta_invita_ad_accedere():
+    # Voce 82a: senza login la richiesta di pacchetto riceve 401, e il sito
+    # lo dice prima del clic, sul bottone stesso.
+    script = (RADICE / "frontend" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "'pkg_request_login_btn'" in script
+    for lingua, dizionario in _dizionari_i18n().items():
+        assert "pkg_request_login_btn:" in dizionario, lingua
