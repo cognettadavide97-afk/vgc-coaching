@@ -41,6 +41,21 @@ def crea_pacchetto(
     if not utente:
         raise HTTPException(status_code=404, detail="Cliente non trovato")
 
+    # Voce 82a-2: si assegna solo a righe collegate a Discord. Il pacchetto si
+    # spende solo col login, e una riga senza discord_id (cliente della sola
+    # consulenza, o del vecchio modulo di richiesta) lo riceverebbe solo se un
+    # giorno il cliente accedesse con un'email Discord identica: il coach non
+    # può saperlo. Fino all'82a-2 lo tamponava un consiglio nell'email di
+    # attivazione, inutile per chi aveva già fatto login. Il rifiuto chiude
+    # anche le righe anonimizzate, a cui la retention toglie il discord_id.
+    # 409 come le guardie di admin/bookings.py: conflitto con lo stato del
+    # cliente. Nel pannello il detail arriva come avviso.
+    if not utente.discord_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Il cliente non ha mai fatto l'accesso con Discord: chiedigli di accedere al sito, poi assegna il pacchetto."
+        )
+
     dati_catalogo = CATALOGO_PACCHETTI[pacchetto.tipo]
 
     db_pacchetto = Package(

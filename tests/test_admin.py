@@ -7,6 +7,7 @@
 
 import csv
 import io
+import itertools
 from datetime import datetime, timedelta, timezone
 
 from backend.models.users import User
@@ -20,6 +21,9 @@ from conftest import TestingSessionLocal, admin_headers, apri_ore, iso, studente
 INIZIO = datetime(2030, 1, 7, 12, 0, 0)
 
 
+_DISCORD_ID = itertools.count(1)
+
+
 def crea_utente(client, nome="Mario Rossi", email="mario@example.com"):
     """Cliente già registrato, come dopo il primo login Discord.
 
@@ -28,8 +32,11 @@ def crea_utente(client, nome="Mario Rossi", email="mario@example.com"):
     crea_utente in tests/test_booking.py). Id ed email servono a
     studente_cookies per prenotare.
     """
+    # discord_id come lo scrive il login, unico per riga: dalla voce 82a-2 il
+    # pannello assegna pacchetti solo a righe collegate a Discord.
     with TestingSessionLocal() as sessione:
-        utente = User(nome=nome, email=email, categoria="senior", discord_tag="mario#0001")
+        utente = User(nome=nome, email=email, categoria="senior", discord_tag="mario#0001",
+                      discord_id=f"discord-{next(_DISCORD_ID)}")
         sessione.add(utente)
         sessione.commit()
         return {"id": utente.id, "email": utente.email}
@@ -49,7 +56,8 @@ def test_elimina_cliente_rimuove_tutti_i_dati_collegati(client, db):
     # Nota tecnica e pacchetto assegnati dall'admin, per verificare che
     # l'eliminazione li travolga entrambi insieme al cliente.
     client.post(f"/admin/clienti/{utente['id']}/note", headers=admin_headers(), json={"nota": "Attenzione ai turni veloci"})
-    client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "intro"})
+    pacchetto = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "intro"})
+    assert pacchetto.status_code == 200, pacchetto.text
 
     res = client.delete(f"/admin/clienti/{utente['id']}", headers=admin_headers())
     assert res.status_code == 200, res.text
@@ -456,6 +464,27 @@ def test_il_pacchetto_resta_assegnato_se_l_email_non_parte(client, db, monkeypat
 
     assert res.status_code == 200, res.text
     assert db.query(Package).filter(Package.user_id == utente["id"]).count() == 1
+
+
+def test_non_si_assegna_un_pacchetto_a_un_cliente_senza_discord(client, db, monkeypatch):
+    """Voce 82a-2: il pacchetto si spende solo col login, e una riga senza
+    discord_id lo riceverebbe solo se un giorno il cliente accedesse con
+    un'email Discord identica. Vale anche per le righe anonimizzate, a cui
+    la retention toglie il discord_id."""
+    import backend.routers.admin.packages as packages_router
+    inviate = []
+    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", lambda **kwargs: inviate.append(kwargs))
+    utente = User(nome="Luigi", email="luigi.consulenza@example.com")
+    db.add(utente)
+    db.commit()
+
+    res = client.post("/admin/pacchetti", headers=admin_headers(),
+                      json={"user_id": utente.id, "tipo": "intro"})
+
+    assert res.status_code == 409
+    assert "Discord" in res.json()["detail"]
+    assert db.query(Package).count() == 0
+    assert inviate == []
 
 
 def test_la_lista_clienti_non_contiene_il_telefono(client, db):

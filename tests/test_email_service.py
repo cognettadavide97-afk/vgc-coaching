@@ -92,9 +92,9 @@ def test_la_conferma_della_richiesta_dice_che_il_pacchetto_non_e_attivo(monkeypa
 
 
 def test_l_email_di_attivazione_spiega_come_usare_il_pacchetto(monkeypatch):
-    # Voce 80b. Il pacchetto appartiene alla riga del cliente con questa
-    # email, e il login Discord ritrova quella riga solo se l'email di
-    # Discord è la stessa: con un'altra il pacchetto non comparirebbe.
+    # Voce 80b. Fino all'82a-2 l'email chiedeva anche di usare su Discord
+    # l'indirizzo del cliente: serviva solo prima del primo login, e dall'82a-2
+    # il pannello assegna solo a righe già collegate a Discord.
     catturato = cattura_corpo_html(monkeypatch)
 
     email_service.invia_pacchetto_attivato(
@@ -110,7 +110,7 @@ def test_l_email_di_attivazione_spiega_come_usare_il_pacchetto(monkeypatch):
     assert "Competitive Intro" in catturato["corpo"]
     assert "2 sessions, 2 hours each" in catturato["corpo"]
     assert "Discord" in catturato["corpo"]
-    assert "peach@example.com" in catturato["corpo"]
+    assert "this email address" not in catturato["corpo"]
     assert "<b>Peach</b>" not in catturato["corpo"]
 
 

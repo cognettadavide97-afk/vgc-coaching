@@ -358,12 +358,12 @@ def invia_pacchetto_attivato(
     """Avvisa il cliente che il coach gli ha assegnato il pacchetto (voce 80).
 
     Senza questa email il cliente non sapeva quando il pacchetto diventava
-    spendibile, e il 18/12 uno ha prenotato prima, a prezzo pieno. L'avviso
-    sull'email di Discord non è un dettaglio: il pacchetto appartiene alla
-    riga del cliente con questa email, e il login Discord ritrova quella
-    riga solo se l'email dell'account Discord è la stessa
-    (routers/discord_auth.py). Con un'altra nascerebbe un cliente nuovo,
-    senza pacchetto.
+    spendibile, e il 18/12 uno ha prenotato prima, a prezzo pieno. Fino alla
+    voce 82a-2 chiedeva anche di usare su Discord l'indirizzo del cliente:
+    serviva solo prima del primo login, perché dopo il login ritrova la riga
+    per discord_id e non guarda più l'email. Dall'82a-2 il pannello assegna
+    solo a righe già collegate a Discord (routers/admin/packages.py), quindi
+    il pacchetto compare sempre al login.
     """
     corpo = f"""
             <h2 style="color: #1a1a2e;">Your package is active</h2>
@@ -373,7 +373,6 @@ def invia_pacchetto_attivato(
             <div style="background: white; border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0; border-left: 4px solid #e74c3c;">
                 <h3 style="margin-top: 0; color: #555;">How to book your sessions</h3>
                 <p>Log in on the website with Discord, choose a {durata_sessione_ore}-hour session and select the option to use a session from the package: the session will be free of charge.</p>
-                <p>Please make sure your Discord account uses this email address (<strong>{_escape(email_cliente)}</strong>): otherwise the package will not appear when you book.</p>
             </div>
 
             <p>For any question, just reply to this email.</p>

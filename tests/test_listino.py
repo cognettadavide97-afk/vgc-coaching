@@ -15,6 +15,7 @@ import backend.routers.pacchetti_richieste as pacchetti_richieste
 import backend.routers.users as users_router
 import backend.services.discord_service as discord_service
 import backend.services.listino_service as listino
+from backend.models.users import User
 from backend.schemas.booking import ServiceType
 from backend.schemas.pacchetto_richiesta import PacchettoRichiestaCreate
 from backend.schemas.package import PackageCreate
@@ -47,10 +48,13 @@ def test_prezzo_della_sessione_segue_il_listino(client, db, monkeypatch):
     assert res.json()["price_cents"] == 2500
 
 
-def test_pacchetto_assegnato_segue_il_listino(client, monkeypatch):
+def test_pacchetto_assegnato_segue_il_listino(client, db, monkeypatch):
     monkeypatch.setitem(listino.CATALOGO_PACCHETTI["intro"], "prezzo_cents", 7500)
     monkeypatch.setitem(listino.CATALOGO_PACCHETTI["intro"], "sessioni_totali", 3)
     utente = crea_utente(client)
+    # Dalla voce 82a-2 si assegna solo a righe collegate a Discord.
+    db.query(User).filter(User.id == utente["id"]).update({"discord_id": "discord-listino"})
+    db.commit()
 
     res = client.post("/admin/pacchetti", headers=admin_headers(),
                       json={"user_id": utente["id"], "tipo": "intro"})
