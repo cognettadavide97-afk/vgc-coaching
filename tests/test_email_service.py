@@ -76,6 +76,21 @@ def test_messaggio_pacchetto_con_html_viene_escapato(monkeypatch):
     assert "non specificato" in catturato["corpo"]  # discord_tag mancante, valore di default
 
 
+def test_la_conferma_della_richiesta_dice_che_il_pacchetto_non_e_attivo(monkeypatch):
+    # Voce 80: vedi il test gemello in test_codici_errore.py, per il sito.
+    catturato = cattura_corpo_html(monkeypatch)
+
+    email_service.invia_conferma_richiesta_pacchetto(
+        email_cliente="peach@example.com",
+        nome_cliente="Peach",
+        nome_pacchetto="Competitive Intro",
+        riferimento="cliente 7"
+    )
+
+    assert "not active yet" in catturato["corpo"]
+    assert "regular price" in catturato["corpo"]
+
+
 TESTO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy\r\n<script>x</script>\nTera Type: Fairy"
 ATTESO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy<br>\n&lt;script&gt;x&lt;/script&gt;<br>\nTera Type: Fairy"
 

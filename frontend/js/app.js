@@ -870,7 +870,10 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
             return;
         }
 
-        esito.textContent = t('request_sent');
+        // Non il request_sent della call gratuita: il pacchetto lo attiva il
+        // coach dopo il pagamento, e il cliente deve saperlo prima di
+        // prenotare (voce 80).
+        esito.textContent = t('pkg_request_sent');
         document.getElementById('pacchetto-form').querySelectorAll('input, textarea').forEach(el => el.value = '');
     } catch (error) {
         esito.textContent = t('generic_error');

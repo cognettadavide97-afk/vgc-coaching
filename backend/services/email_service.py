@@ -313,6 +313,7 @@ def invia_conferma_richiesta_pacchetto(email_cliente: str, nome_cliente: str, no
             <h2 style="color: #1a1a2e;">Request received!</h2>
             <p>Hi <strong>{_escape(nome_cliente)}</strong>,</p>
             <p>We've received your request to activate the <strong>{nome_pacchetto}</strong> package. We'll get in touch shortly to arrange payment and get it set up.</p>
+            <p>Please note that the package is not active yet. It will be activated once payment has been confirmed, and you will receive a further email at that time. Sessions booked before activation are charged at the regular price.</p>
     """
     corpo_email = _template_cliente(corpo)
 

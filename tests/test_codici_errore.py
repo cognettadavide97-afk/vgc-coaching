@@ -80,3 +80,21 @@ def test_il_testo_troppo_lungo_ha_il_suo_messaggio_in_entrambe_le_lingue():
     assert "string_too_long" in testo
     for lingua, dizionario in _dizionari_i18n().items():
         assert "text_too_long_error:" in dizionario, lingua
+
+
+def test_la_richiesta_di_pacchetto_dice_che_il_pacchetto_non_e_attivo():
+    # Voce 80: il 18/12 un cliente, letto "Ti contatteremo a breve", ha
+    # prenotato come sessione singola quella che credeva la prima del suo
+    # pacchetto. Il pacchetto lo attiva il coach dopo il pagamento: il
+    # messaggio deve dirlo, e dire che prima si paga il prezzo pieno. La call
+    # gratuita resta sul messaggio generico request_sent.
+    script = (RADICE / "frontend" / "js" / "app.js").read_text(encoding="utf-8")
+    assert script.count("t('pkg_request_sent')") == 1
+    assert script.count("t('request_sent')") == 1
+
+    attesi = {"en": ("not active yet", "regular price"), "it": ("non è ancora attivo", "prezzo pieno")}
+    for lingua, dizionario in _dizionari_i18n().items():
+        riga = re.search(r"pkg_request_sent: (.*)", dizionario)
+        assert riga, lingua
+        for frammento in attesi[lingua]:
+            assert frammento in riga.group(1), (lingua, frammento)
