@@ -73,6 +73,31 @@ def test_elimina_cliente_rimuove_tutti_i_dati_collegati(client, db):
     assert db.query(OraPrenotata).count() == 0
 
 
+def test_elimina_cliente_con_richieste_di_pacchetto(client, db):
+    """Voce 82b-1. Una richiesta in attesa referenzia il cliente: senza
+    cancellarla prima, db.delete(cliente) farebbe scrivere all'ORM NULL in
+    user_id (1048 su MySQL). Una richiesta attivata referenzia anche il
+    pacchetto, e bloccherebbe la sua cancellazione (1451)."""
+    from backend.models.package_request import PackageRequest
+    utente = crea_utente(client)
+    pacchetto = Package(user_id=utente["id"], tipo="intro", sessioni_totali=2,
+                        durata_sessione_ore=2, prezzo_cents=7000)
+    db.add(pacchetto)
+    db.commit()
+    db.add_all([
+        PackageRequest(user_id=utente["id"], tipo="team", messaggio="Ciao"),
+        PackageRequest(user_id=utente["id"], tipo="intro", stato="attivata", package_id=pacchetto.id),
+    ])
+    db.commit()
+
+    res = client.delete(f"/admin/clienti/{utente['id']}", headers=admin_headers())
+
+    assert res.status_code == 200, res.text
+    assert db.query(PackageRequest).count() == 0
+    assert db.query(Package).count() == 0
+    assert db.query(User).filter(User.id == utente["id"]).first() is None
+
+
 def test_elimina_cliente_inesistente_restituisce_404(client, db):
     res = client.delete("/admin/clienti/9999", headers=admin_headers())
     assert res.status_code == 404

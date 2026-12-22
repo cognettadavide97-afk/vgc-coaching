@@ -104,3 +104,35 @@ def test_non_ri_anonimizza_un_cliente_gia_anonimizzato(db):
     anonimizzati = anonimizza_clienti_inattivi(db)
 
     assert anonimizzati == 0
+
+
+def test_non_anonimizza_cliente_con_richiesta_di_pacchetto_recente(db):
+    """Voce 82b-1: la richiesta conta come attività, come una prenotazione.
+    Senza, un cliente registrato da anni che chiede un pacchetto oggi
+    verrebbe anonimizzato stanotte, e perderebbe il discord_id che serve
+    ad attivarglielo."""
+    from backend.models.package_request import PackageRequest
+    utente = crea_utente_db(db, created_at=VECCHIO)
+    db.add(PackageRequest(user_id=utente.id, tipo="intro", created_at=RECENTE))
+    db.commit()
+
+    assert anonimizza_clienti_inattivi(db) == 0
+
+
+def test_l_anonimizzazione_svuota_i_testi_della_richiesta_e_la_conserva(db):
+    """Il messaggio è testo del cliente, il motivo testo del coach: come le
+    note della prenotazione, si svuotano. La riga resta per lo storico."""
+    from backend.models.package_request import PackageRequest
+    utente = crea_utente_db(db, created_at=VECCHIO)
+    richiesta = PackageRequest(user_id=utente.id, tipo="intro", stato="rifiutata",
+                               messaggio="Sono Mario Rossi, 333 1234567", motivo="Mario non ha pagato",
+                               created_at=VECCHIO)
+    db.add(richiesta)
+    db.commit()
+
+    assert anonimizza_clienti_inattivi(db) == 1
+
+    db.refresh(richiesta)
+    assert richiesta.messaggio is None
+    assert richiesta.motivo is None
+    assert richiesta.stato == "rifiutata"

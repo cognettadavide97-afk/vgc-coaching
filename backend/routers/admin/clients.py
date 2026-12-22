@@ -8,6 +8,7 @@ from backend.models.booking import Booking
 from backend.models.users import User
 from backend.models.client_note import ClientNote
 from backend.models.package import Package
+from backend.models.package_request import PackageRequest
 from backend.schemas.client_note import ClientNoteCreate, ClientNoteResponse
 from backend.routers.admin import get_admin
 from backend.services.timezone_service import formatta_data_ora_rome
@@ -105,7 +106,8 @@ def elimina_cliente(
 ):
     """Cancella definitivamente un cliente e tutti i dati collegati.
 
-    Rimuove recensioni, prenotazioni, note e pacchetti. Le prenotazioni
+    Rimuove recensioni, prenotazioni, note, richieste di pacchetto e
+    pacchetti. Le prenotazioni
     ancora confermate vengono prima liberate, così ore vendute ed eventi sul
     calendario non restano occupati.
 
@@ -138,8 +140,13 @@ def elimina_cliente(
     db.flush()
 
     # I pacchetti si possono rimuovere solo ora: erano referenziati dalle
-    # prenotazioni, eliminate al passo precedente.
+    # prenotazioni, eliminate al passo precedente, e dalle richieste attivate,
+    # che quindi vanno via prima di loro (voce 82b-1: con l'ordine inverso
+    # MySQL rifiuta con il 1451). Le richieste vanno cancellate comunque, anche
+    # quelle in attesa: lasciate lì, db.delete(cliente) qui sotto farebbe
+    # scrivere all'ORM NULL nel loro user_id, che è NOT NULL (1048 su MySQL).
     db.query(ClientNote).filter(ClientNote.user_id == user_id).delete()
+    db.query(PackageRequest).filter(PackageRequest.user_id == user_id).delete()
     db.query(Package).filter(Package.user_id == user_id).delete()
 
     nome_cliente = cliente.nome

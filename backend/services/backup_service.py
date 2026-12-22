@@ -100,8 +100,9 @@ formato di MYSQL_PUBLIC_URL vanno verificati a vista la prima volta.
     avviso Discord; poi /health. Subito dopo, dal pannello, regole e blocchi
     come al passo 6: il sito vende ore da quel momento.
 11. Rimettere a posto, il proxy ancora aperto: clienti, pacchetti,
-    prenotazioni, recensioni e note nati dopo il backup si reinseriscono
-    con il loro id, in quest'ordine, dalla copia del passo 6 (il pannello
+    richieste di pacchetto, prenotazioni, recensioni e note nati dopo il
+    backup si reinseriscono con il loro id, in quest'ordine (una richiesta
+    attivata referenzia il suo pacchetto), dalla copia del passo 6 (il pannello
     non li crea); ogni prenotazione con le sue righe in ore_prenotate, una
     per ora, che sono la difesa contro la doppia vendita, e solo dopo si
     toglie il suo evento Calendar, che fino ad allora tiene l'ora bloccata.

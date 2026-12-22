@@ -19,9 +19,13 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   coach non può prenotare per il cliente; legame pacchetto-prenotazioni invisibile. Bassi: contatore non correggibile,
   scelta casuale fra più pacchetti (`app.js:638`). Da progettare a pezzi, una decisione alla volta. Fatto il 18/12:
   82a, niente più righe doppie form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con
-  `discord_id`, anche contro le righe anonimizzate). Prossimi, proposti: 82b richieste salvate e sezione Richieste
-  con "Attiva" e protezione dal doppio clic; 82c stato del pacchetto, annullamento con regola per le prenotazioni
-  future, storno negli incassi, scadenza; 82d scheda Pacchetti leggibile e pacchetto visibile in prenotazioni e CSV;
+  `discord_id`, anche contro le righe anonimizzate). In corso, 82b (soluzione A del 18/12, piano approvato il
+  22/12): richieste salvate con stato in_attesa/attivata/rifiutata, sezione Richieste con Attiva e Rifiuta (motivo
+  facoltativo, nessuna email al cliente), protezione dal doppio clic con UPDATE condizionale; il bottone 🎁 resta e
+  rimanda a Richieste se c'è una richiesta in attesa dello stesso tipo. Sotto-pezzi: 82b-1 tabella `package_requests`,
+  oblio e retention (fatto); 82b-2 endpoint admin; 82b-3 sezione del pannello; 82b-4 il sito salva le richieste
+  (ultimo, così non si accumulano richieste che il pannello non mostra). Poi: 82c stato del pacchetto, annullamento
+  con regola per le prenotazioni future, storno negli incassi, scadenza; 82d scheda Pacchetti leggibile e pacchetto visibile in prenotazioni e CSV;
   82e conversione di una prenotazione in sessione del pacchetto e spostamento (79)
 - [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
   dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto, nei Deploy Logs: "Email di attivazione pacchetto inviata

@@ -651,7 +651,7 @@ async function caricaClienti(pagina = 1) {
 async function eliminaCliente(userId, nomeCliente) {
     // Conferma esplicita che elenca cosa verrà eliminato: l'azione cancella
     // anche prenotazioni, note e recensioni, ed è irreversibile.
-    if (!confirm(`Eliminare definitivamente ${nomeCliente} e TUTTI i suoi dati (prenotazioni, note, recensioni, pacchetti)? L'azione non è reversibile.`)) return;
+    if (!confirm(`Eliminare definitivamente ${nomeCliente} e TUTTI i suoi dati (prenotazioni, note, recensioni, richieste di pacchetto, pacchetti)? L'azione non è reversibile.`)) return;
 
     try {
         await chiamaApi(`/admin/clienti/${userId}`, { method: 'DELETE' });
