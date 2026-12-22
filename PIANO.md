@@ -7,28 +7,28 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
 - [ ] 82 — Priorità alta, comprende la 79. Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa
   completa del 18/12 nel commit che annota questa voce). Tre cose che dovrebbero essere legate sono separate: la
-  richiesta (non salvata; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
+  richiesta (salvata dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
   alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
   `discord_auth.py:164`). Difetti alti: pacchetto non annullabile né stornabile (solo GET e POST,
   `admin/packages.py:20,28`; FK senza ondelete, `models/booking.py:62`) e regola mancante per le sue prenotazioni
-  future; email del cliente non correggibile (caso 550 del 18/12); richiesta non registrata, il coach ritrova il cliente a mano (`admin/clients.py:38-43`); sessione a prezzo
+  future; email del cliente non correggibile (caso 550 del 18/12); sessione a prezzo
   pieno non convertibile in sessione del pacchetto, che altrimenti conta due volte negli incassi
   (`incasso_service.py:45-49`). Medi: incasso alla data di assegnazione; nessuna scadenza, la retention perde i crediti
-  residui (`retention_service.py:48-60`); assegnazione doppia; il sito parte da 1 ora e la casella del pacchetto parte
+  residui (`retention_service.py:48-60`); assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
+  richiesta in attesa dello stesso pacchetto; il modale non disattiva il bottone durante la chiamata); il sito parte da 1 ora e la casella del pacchetto parte
   non spuntata (`app.js:25`, `:630`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
   coach non può prenotare per il cliente; legame pacchetto-prenotazioni invisibile. Bassi: contatore non correggibile,
   scelta casuale fra più pacchetti (`app.js:638`). Da progettare a pezzi, una decisione alla volta. Fatto il 18/12:
   82a, niente più righe doppie form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con
-  `discord_id`, anche contro le righe anonimizzate). In corso, 82b (soluzione A del 18/12, piano approvato il
-  22/12): richieste salvate con stato in_attesa/attivata/rifiutata, sezione Richieste con Attiva e Rifiuta (motivo
-  facoltativo, nessuna email al cliente), protezione dal doppio clic con UPDATE condizionale; il bottone 🎁 resta e
-  rimanda a Richieste se c'è una richiesta in attesa dello stesso tipo. Sotto-pezzi: 82b-1 tabella `package_requests`,
-  oblio e retention (fatto); 82b-2 endpoint admin (fatto); 82b-3 sezione del pannello (fatto); 82b-4 il sito salva le richieste
-  (ultimo, così non si accumulano richieste che il pannello non mostra). Poi: 82c stato del pacchetto, annullamento
+  `discord_id`, anche contro le righe anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato
+  in_attesa/attivata/rifiutata, sezione Richieste con Attiva e Rifiuta (motivo facoltativo, nessuna email al
+  cliente), protezione dal doppio clic con UPDATE condizionale, 409 tradotto sul doppione in attesa, il bottone 🎁
+  rimanda a Richieste se c'è una richiesta in attesa dello stesso pacchetto (eae4cca, 1d5ee5d, ffba7f4, 82b-4). Le
+  richieste arrivate prima dell'82b-4 non sono in tabella: si assegnano col 🎁. Poi: 82c stato del pacchetto, annullamento
   con regola per le prenotazioni future, storno negli incassi, scadenza; 82d scheda Pacchetti leggibile e pacchetto visibile in prenotazioni e CSV;
   82e conversione di una prenotazione in sessione del pacchetto e spostamento (79)
 - [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
-  dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto, nei Deploy Logs: "Email di attivazione pacchetto inviata
+  dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto o da Richieste → Attiva, nei Deploy Logs: "Email di attivazione pacchetto inviata
   (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
   (`email_service.py`, `invia_pacchetto_attivato`). Si chiude con l'osservazione
 - [ ] 79 — Priorità alta. Non esiste lo spostamento di una prenotazione: oggi si annulla e il cliente riprenota, e nel

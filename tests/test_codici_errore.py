@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
-ROUTER_PUBBLICI = ("booking.py", "users.py", "disponibilita.py")
+ROUTER_PUBBLICI = ("booking.py", "users.py", "disponibilita.py", "pacchetti_richieste.py")
 CODICE = re.compile(r"[a-z]+(?:_[a-z]+)+")
 
 

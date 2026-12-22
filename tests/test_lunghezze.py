@@ -24,7 +24,7 @@ from backend.models.package_request import PackageRequest
 from backend.schemas.booking import BookingCreate
 from backend.schemas.consulenza import ConsulenzaCreate
 from backend.schemas.review import ReviewCreate
-from backend.schemas.pacchetto_richiesta import RifiutoRichiesta
+from backend.schemas.pacchetto_richiesta import PacchettoRichiestaCreate, RifiutoRichiesta
 from conftest import apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 14, 0)
@@ -54,6 +54,8 @@ def _limite(schema, campo):
     # Il motivo del rifiuto lo scrive il coach, non il pubblico: la regola è
     # la stessa, un testo oltre la colonna darebbe un 500 (voce 82b-2).
     (RifiutoRichiesta, "motivo", PackageRequest.__table__.c.motivo),
+    # Dalla voce 82b-4 il messaggio della richiesta ha una colonna.
+    (PacchettoRichiestaCreate, "messaggio", PackageRequest.__table__.c.messaggio),
 ])
 def test_ogni_testo_dei_moduli_pubblici_entra_nella_sua_colonna(schema, campo, colonna):
     limite = _limite(schema, campo)
@@ -117,6 +119,7 @@ def test_un_messaggio_troppo_lungo_nella_richiesta_di_pacchetto_riceve_422(clien
     assert res.status_code == 422
     assert res.json()["detail"][0]["type"] == "string_too_long"
     assert db.query(User).count() == 1
+    assert db.query(PackageRequest).count() == 0
 
 
 def test_un_commento_troppo_lungo_nella_recensione_riceve_422(client, db):

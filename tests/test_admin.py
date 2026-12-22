@@ -730,3 +730,37 @@ def test_una_richiesta_inesistente_riceve_404(client, db, azione):
 def test_attiva_e_rifiuta_richiedono_l_admin(client, db, azione):
     res = client.post(f"/admin/pacchetti-richieste/1/{azione}", json={})
     assert res.status_code == 401
+
+
+
+# ─── GUARDIA SUL BOTTONE «PACCHETTO» (voce 82b-4) ─────────────
+# Con una richiesta in attesa dello stesso tipo, il pacchetto si assegna
+# dall'Attiva: dal bottone nascerebbe il pacchetto lasciando la richiesta
+# aperta, e un Attiva successivo ne creerebbe un secondo.
+
+def test_il_bottone_pacchetto_rimanda_alla_richiesta_in_attesa(client, db, monkeypatch):
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"], tipo="team")
+
+    res = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "team"})
+
+    assert res.status_code == 409
+    assert "Richieste" in res.json()["detail"]
+    assert db.query(Package).count() == 0
+    assert inviate == []
+    db.refresh(richiesta)
+    assert richiesta.stato == "in_attesa"
+
+
+@pytest.mark.parametrize("tipo_richiesta, stato", [("intro", "in_attesa"), ("team", "attivata"), ("team", "rifiutata")],
+                         ids=["altro_tipo", "attivata", "rifiutata"])
+def test_il_bottone_pacchetto_ignora_le_altre_richieste(client, db, monkeypatch, tipo_richiesta, stato):
+    _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    crea_richiesta(db, utente["id"], tipo=tipo_richiesta, stato=stato)
+
+    res = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "team"})
+
+    assert res.status_code == 200, res.text
+    assert db.query(Package).count() == 1

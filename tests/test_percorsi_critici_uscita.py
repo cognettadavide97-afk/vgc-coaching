@@ -706,3 +706,19 @@ def test_una_tabella_vuota_non_produce_nessun_insert():
     assert "INSERT INTO `reviews`" not in dump
     # Struttura sì, però: una tabella vuota va comunque ricreata.
     assert "CREATE TABLE `reviews`" in dump
+
+
+
+def test_l_avviso_discord_di_una_richiesta_dice_dove_evaderla(monkeypatch):
+    # Voce 82b-4: stessa riga dell'email al coach.
+    post = PostFinto()
+    monkeypatch.setattr(discord_service, "requests", type("M", (), {"post": staticmethod(post)}))
+    monkeypatch.setattr(discord_service, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook")
+
+    discord_service.invia_richiesta_pacchetto_discord(
+        nome_cliente="Mario", email_cliente="mario@example.com", discord_tag="mario_vgc",
+        nome_pacchetto="Pacchetto 5", messaggio=None
+    )
+
+    campi = {c["name"]: c["value"] for c in post.chiamate[0]["json"]["embeds"][0]["fields"]}
+    assert campi["Prossimo passo"] == discord_service.PROSSIMO_PASSO_RICHIESTA

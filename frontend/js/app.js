@@ -855,7 +855,9 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
     const esito = document.getElementById('pacchetto-esito');
 
     // Disattivato prima dell'attesa: un doppio clic mentre il profilo arriva
-    // farebbe partire due richieste, cioè due email e due messaggi al coach.
+    // farebbe partire due richieste. Dall'82b-4 la seconda, se arriva dopo
+    // la prima, riceve un 409; due davvero simultanee farebbero due righe
+    // nella sezione Richieste, due email e due messaggi al coach.
     btn.disabled = true;
 
     // Come il "Continua" del passo 1: senza aspettare il profilo, chi ha già
@@ -885,7 +887,8 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
         });
 
         if (!res.ok) {
-            // Un testo troppo lungo (422) o troppe richieste (429) hanno il
+            // Un testo troppo lungo (422), troppe richieste (429) o un
+            // pacchetto già richiesto e in attesa (409, voce 82b-4) hanno il
             // loro messaggio: "Riprova" non basterebbe a risolverle. Una
             // sessione scaduta nel frattempo riporta il form allo stato senza
             // login, con il bottone che porta su Discord.

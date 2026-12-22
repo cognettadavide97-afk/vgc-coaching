@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 # lettura usa .get(chiave, chiave), quindi un servizio non previsto viene
 # mostrato con il suo valore grezzo invece di sollevare un errore.
 from backend.services.listino_service import SERVICE_LABELS
+from backend.services.email_service import PROSSIMO_PASSO_RICHIESTA
 
 load_dotenv()
 
@@ -28,9 +29,11 @@ logger = logging.getLogger(__name__)
 # campo supera 1024 caratteri. Note e messaggi dei clienti arrivano fino a
 # 2000 (TestoLibero, pezzo 9.3b), e un team incollato per intero in formato
 # Showdown supera i 1024 facilmente: meglio un'anteprima tagliata che
-# nessun messaggio. La coda rimanda all'email al coach, l'unico posto con il
-# testo intero di note e messaggi, partita prima di questa notifica. Fino al
-# pezzo 9.4 rimandava al pannello, che quei testi non li mostra.
+# nessun messaggio. La coda rimanda all'email al coach, partita prima di
+# questa notifica: è l'unico posto con il testo intero delle note di
+# prenotazione e del messaggio della consulenza. Fino al pezzo 9.4 rimandava
+# al pannello, che quei testi non li mostra. Il messaggio di una richiesta di
+# pacchetto, dall'82b-4, è intero anche nella sezione Richieste del pannello.
 LIMITE_CAMPO_DISCORD = 1024
 CODA_ANTEPRIMA = "… (testo completo nell'email)"
 
@@ -203,8 +206,10 @@ def invia_richiesta_pacchetto_discord(
 ):
     """Notifica il coach di una richiesta di attivazione pacchetto.
 
-    Nessun pagamento passa dall'applicazione: il pacchetto va assegnato a
-    mano dal pannello dopo averlo incassato.
+    Nessun pagamento passa dall'applicazione: dall'82b-4 la richiesta è già
+    salvata, e il coach la attiva dalla sezione Richieste del pannello dopo
+    aver incassato, o la rifiuta. Il campo "Prossimo passo" è testo fisso del
+    server, uguale all'ultima riga dell'email al coach.
     """
     embed = {
         "title": f"📦 Richiesta pacchetto — {nome_pacchetto}",
@@ -214,6 +219,7 @@ def invia_richiesta_pacchetto_discord(
             {"name": "Email", "value": email_cliente, "inline": True},
             {"name": "Discord", "value": discord_tag or "non specificato", "inline": True},
             {"name": "Messaggio", "value": messaggio or "nessuno", "inline": False},
+            {"name": "Prossimo passo", "value": PROSSIMO_PASSO_RICHIESTA, "inline": False},
         ]
     }
     _invia_embed(embed, "Notifica Discord richiesta pacchetto inviata", "Errore invio notifica Discord richiesta pacchetto")

@@ -301,13 +301,18 @@ def invia_notifica_richiesta_consulenza_admin(
         logger.exception("Errore notifica admin richiesta consulenza")
 
 
+# Nell'email al coach e nell'embed Discord di una richiesta di pacchetto
+# (82b-4): una copia sola, così le due notifiche dicono la stessa cosa.
+PROSSIMO_PASSO_RICHIESTA = "Dopo il pagamento, attivala o rifiutala da 📨 Richieste nel pannello."
+
+
 def invia_conferma_richiesta_pacchetto(email_cliente: str, nome_cliente: str, nome_pacchetto: str, riferimento: str):
     """
     Conferma al cliente che la sua richiesta di attivazione pacchetto è
     arrivata — vedi backend/routers/pacchetti_richieste.py. Come per la
     consulenza gratuita, nessun pagamento avviene qui: il coach ricontatta
-    per accordare il pagamento e solo dopo assegna il pacchetto vero da
-    /admin/pacchetti.
+    per accordare il pagamento e solo dopo attiva la richiesta dalla
+    sezione Richieste del pannello (voce 82b).
     """
     corpo = f"""
             <h2 style="color: #1a1a2e;">Request received!</h2>
@@ -331,12 +336,17 @@ def invia_notifica_richiesta_pacchetto_admin(
     nome_pacchetto: str,
     messaggio: str
 ):
-    """Avvisa il coach (EMAIL_ADMIN) di una nuova richiesta di attivazione pacchetto."""
+    """Avvisa il coach (EMAIL_ADMIN) di una nuova richiesta di attivazione pacchetto.
+
+    Dall'82b-4 la richiesta è già salvata quando parte questa email: l'ultima
+    riga, testo fisso del server, dice dove evaderla.
+    """
     corpo = f"""
             <p><strong>Cliente:</strong> {_escape(nome_cliente)}</p>
             <p><strong>Email:</strong> {_escape(email_cliente)}</p>
             <p><strong>Discord:</strong> {_escape(discord_tag, "non specificato")}</p>
             <p><strong>Messaggio:</strong> {_escape_su_piu_righe(messaggio, "nessuno")}</p>
+            <p>{PROSSIMO_PASSO_RICHIESTA}</p>
     """
     corpo_email = _template_admin(f"Nuova richiesta pacchetto — {nome_pacchetto}", corpo)
 

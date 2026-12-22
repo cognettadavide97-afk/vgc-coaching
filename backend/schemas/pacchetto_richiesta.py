@@ -19,6 +19,17 @@ class PacchettoRichiestaCreate(BaseModel):
     tipo: TipoPacchetto
     messaggio: Optional[TestoLibero] = None
 
+    @field_validator("messaggio")
+    @classmethod
+    def messaggio_senza_spazi(cls, v: Optional[str]) -> Optional[str]:
+        """Spazi ai bordi tolti; un messaggio vuoto vale come assente.
+
+        Dall'82b-4 il messaggio si salva (package_requests.messaggio): così la
+        colonna ha NULL e non "" quando il cliente non scrive nulla. Il sito
+        toglie già gli spazi; questo copre le chiamate dirette.
+        """
+        return (v or "").strip() or None
+
 
 class RifiutoRichiesta(BaseModel):
     """Corpo di POST /admin/pacchetti-richieste/{id}/rifiuta.

@@ -53,8 +53,9 @@ EmailCliente = Annotated[EmailNormalizzata, Field(max_length=100)]
 # Testo libero del cliente: note della prenotazione, messaggio di consulenza
 # e pacchetto, commento della recensione (pezzo 9.3b, voce 49). Note e
 # commento stanno in colonne TEXT, che tengono 65535 byte: oltre, MySQL
-# rifiutava la scrittura (1406) con un 500. Il messaggio non ha colonna, il
-# limite lì è contro l'abuso. 2000 è un limite d'uso, non tecnico (decisione
+# rifiutava la scrittura (1406) con un 500. Il messaggio della consulenza non
+# ha colonna, e il limite lì è contro l'abuso; quello del pacchetto, dalla
+# voce 82b-4, sta in package_requests.messaggio (TEXT). 2000 è un limite d'uso, non tecnico (decisione
 # del 15/12): un team Showdown completo è di circa 1100 caratteri, e di
 # solito arriva come link pokepaste.
 TestoLibero = Annotated[str, Field(max_length=2000)]

@@ -76,6 +76,22 @@ def test_messaggio_pacchetto_con_html_viene_escapato(monkeypatch):
     assert "non specificato" in catturato["corpo"]  # discord_tag mancante, valore di default
 
 
+def test_l_avviso_al_coach_dice_dove_evadere_la_richiesta(monkeypatch):
+    # Voce 82b-4: la richiesta è salvata, e si attiva o rifiuta dalla
+    # sezione Richieste del pannello.
+    catturato = cattura_corpo_html(monkeypatch)
+
+    email_service.invia_notifica_richiesta_pacchetto_admin(
+        nome_cliente="Peach",
+        email_cliente="peach@example.com",
+        discord_tag="peach",
+        nome_pacchetto="Competitive Intro",
+        messaggio=None
+    )
+
+    assert email_service.PROSSIMO_PASSO_RICHIESTA in catturato["corpo"]
+
+
 def test_la_conferma_della_richiesta_dice_che_il_pacchetto_non_e_attivo(monkeypatch):
     # Voce 80: vedi il test gemello in test_codici_errore.py, per il sito.
     catturato = cattura_corpo_html(monkeypatch)
@@ -84,7 +100,7 @@ def test_la_conferma_della_richiesta_dice_che_il_pacchetto_non_e_attivo(monkeypa
         email_cliente="peach@example.com",
         nome_cliente="Peach",
         nome_pacchetto="Competitive Intro",
-        riferimento="cliente 7"
+        riferimento="richiesta 7"
     )
 
     assert "not active yet" in catturato["corpo"]

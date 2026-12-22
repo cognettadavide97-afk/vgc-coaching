@@ -4,7 +4,8 @@ Un pacchetto nasce in due modi: dal bottone «Pacchetto» della scheda Clienti
 (POST /admin/pacchetti), per chi lo chiede in privato su Discord, oppure
 attivando una richiesta arrivata dal sito (voce 82b). Le due strade usano
 le stesse funzioni private qui sotto: stessa guardia, stessi prezzi dal
-catalogo, stessa email.
+catalogo, stessa email. Il bottone ha un controllo in più: se il cliente ha
+una richiesta in attesa dello stesso pacchetto, rimanda all'Attiva (82b-4).
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -102,6 +103,25 @@ def crea_pacchetto(
     if not utente:
         raise HTTPException(status_code=404, detail="Cliente non trovato")
     _verifica_assegnabile(utente)
+
+    # Voce 82b-4: con una richiesta in attesa dello stesso pacchetto, il
+    # pacchetto si assegna con l'Attiva, che chiude anche la richiesta. Dal
+    # bottone nascerebbe il pacchetto lasciando la richiesta aperta, e un
+    # Attiva successivo ne creerebbe un secondo, con due incassi. Solo qui e
+    # non nell'Attiva, dove la richiesta in attesa è proprio quella. È una
+    # lettura e poi una scrittura, non un UPDATE condizionale come
+    # _chiudi_richiesta: un 🎁 e un Attiva davvero simultanei passerebbero
+    # entrambi, ma li fa la stessa persona.
+    richiesta_aperta = db.query(PackageRequest.id).filter(
+        PackageRequest.user_id == utente.id,
+        PackageRequest.tipo == pacchetto.tipo,
+        PackageRequest.stato == "in_attesa"
+    ).first()
+    if richiesta_aperta:
+        raise HTTPException(
+            status_code=409,
+            detail="Il cliente ha già una richiesta in attesa per questo pacchetto: attivala dalla sezione Richieste, così la richiesta si chiude."
+        )
 
     db_pacchetto = _nuovo_pacchetto(db, utente.id, pacchetto.tipo)
     db.commit()
