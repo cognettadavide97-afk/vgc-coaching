@@ -62,7 +62,9 @@ def get_clienti(
     # Stessa definizione di incasso di dashboard e analytics
     # (services/incasso_service.py), limitata ai clienti della pagina: prima
     # qui si sommavano tutte le prenotazioni, cancellate e no-show compresi,
-    # e nessun pacchetto.
+    # e nessun pacchetto. Dall'82c-4 toglie anche i rimborsi dei pacchetti
+    # annullati: il totale non scende sotto zero, perché il rimborso non
+    # supera il prezzo.
     totale_speso = {}
     for m in movimenti_incasso(db, user_ids=id_clienti_pagina):
         totale_speso[m.user_id] = totale_speso.get(m.user_id, 0) + m.cents

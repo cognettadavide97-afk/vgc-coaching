@@ -1,13 +1,18 @@
 """Definizione unica di incasso, letta da dashboard, analytics e lista clienti.
 
-Incassato = sessioni singole svolte + pacchetti venduti (decisione P8):
+Incassato = sessioni singole svolte + pacchetti venduti - rimborsi dei
+pacchetti annullati (decisione P8, voce 82c-4):
 
 - una sessione conta quando è avvenuta: confermata e con l'orario d'inizio
   passato. Una futura può ancora essere cancellata, una cancellata non è mai
   stata pagata, un no-show non si incassa;
 - un pacchetto conta per intero alla data in cui l'amministratore lo
   assegna, perché lo assegna solo dopo averlo incassato (models/package.py).
-  Le sessioni pagate col pacchetto hanno prezzo zero: non lo contano due volte.
+  Le sessioni pagate col pacchetto hanno prezzo zero: non lo contano due volte;
+- un pacchetto annullato restituisce il rimborso concordato (storno_cents)
+  alla data dell'annullamento, come movimento negativo. La vendita resta
+  intera nel suo mese: i mesi già visti non cambiano (decisione 3 del
+  22/12), e il mese dell'annullamento può chiudersi sotto zero.
 
 Con tre definizioni separate i tre numeri raccontavano storie diverse (voce
 57): la dashboard contava le sessioni future, la lista clienti anche le
@@ -23,7 +28,8 @@ from backend.services.timezone_service import ora_utc_naive
 
 
 class Movimento(NamedTuple):
-    """Un incasso: quando (UTC naive, come nel database), da chi, quanto."""
+    """Un incasso, o un rimborso con cents negativi: quando (UTC naive, come
+    nel database), da chi, quanto."""
     data_utc: datetime
     user_id: int
     cents: int
@@ -34,7 +40,7 @@ def movimenti_incasso(
     dal_utc: Optional[datetime] = None,
     user_ids: Optional[List[int]] = None,
 ) -> List[Movimento]:
-    """Tutti gli incassi, eventualmente dal `dal_utc` in poi o dei soli `user_ids`.
+    """Tutti gli incassi e i rimborsi, eventualmente dal `dal_utc` in poi o dei soli `user_ids`.
 
     Restituisce i movimenti e non una somma: ogni chiamante li raggruppa a
     modo suo (totale, per mese, per cliente) senza riscrivere la regola. Le
@@ -47,12 +53,24 @@ def movimenti_incasso(
         Booking.start_time < ora_utc_naive()
     )
     pacchetti = db.query(Package.created_at, Package.user_id, Package.prezzo_cents)
+    # Il segno meno lo mette SQL: ogni riga è già un Movimento come le altre.
+    # L'Annulla scrive le due colonne insieme; la seconda condizione copre
+    # solo una correzione a mano nel database, che con uno storno vuoto
+    # farebbe fallire la somma di tutta la dashboard.
+    rimborsi = db.query(Package.annullato_at, Package.user_id, -Package.storno_cents).filter(
+        Package.annullato_at.isnot(None),
+        Package.storno_cents.isnot(None)
+    )
 
+    # Ogni movimento si filtra sulla propria data: un rimborso conta dal
+    # giorno dell'annullamento, anche se la vendita cade prima del "dal".
     if dal_utc is not None:
         sessioni = sessioni.filter(Booking.start_time >= dal_utc)
         pacchetti = pacchetti.filter(Package.created_at >= dal_utc)
+        rimborsi = rimborsi.filter(Package.annullato_at >= dal_utc)
     if user_ids is not None:
         sessioni = sessioni.filter(Booking.user_id.in_(user_ids))
         pacchetti = pacchetti.filter(Package.user_id.in_(user_ids))
+        rimborsi = rimborsi.filter(Package.user_id.in_(user_ids))
 
-    return [Movimento(*riga) for riga in sessioni.all() + pacchetti.all()]
+    return [Movimento(*riga) for riga in sessioni.all() + pacchetti.all() + rimborsi.all()]

@@ -401,12 +401,17 @@ function renderBarChart(container, dati, chiaveEtichetta, chiaveValore, formatta
     }
     // Il massimo normalizza le barre al 100%. Il secondo argomento evita
     // una divisione per zero quando tutti i valori sono nulli.
-    const max = Math.max(...dati.map(d => d[chiaveValore]), 1);
+    // Math.abs perché un valore può essere negativo: dalla voce 82c-4 il
+    // mese in cui si rimborsa un pacchetto annullato può chiudersi sotto
+    // zero. Una larghezza negativa il browser la scarta, e la barra
+    // comparirebbe piena: la lunghezza segue quindi il valore senza segno,
+    // e la classe "negativa" la colora diversamente.
+    const max = Math.max(...dati.map(d => Math.abs(d[chiaveValore])), 1);
     container.innerHTML = dati.map(d => `
         <div class="bar-row">
             <span class="bar-label">${escapeHtml(String(d[chiaveEtichetta]))}</span>
             <div class="bar-track">
-                <div class="bar-fill" style="width:${(d[chiaveValore] / max) * 100}%"></div>
+                <div class="bar-fill${d[chiaveValore] < 0 ? ' negativa' : ''}" style="width:${(Math.abs(d[chiaveValore]) / max) * 100}%"></div>
             </div>
             <span class="bar-value">${formattatore ? formattatore(d[chiaveValore]) : d[chiaveValore]}</span>
         </div>
@@ -431,7 +436,9 @@ async function caricaAnalytics() {
         renderBarChart(
             document.getElementById('chart-incasso-mese'),
             analytics.incasso_per_mese, 'mese', 'euro',
-            v => `€${v.toFixed(2)}`
+            // Il segno meno davanti al simbolo dell'euro, non fra il simbolo e
+            // le cifre come farebbe toFixed su un numero negativo.
+            v => `${v < 0 ? '−' : ''}€${Math.abs(v).toFixed(2)}`
         );
         renderBarChart(
             document.getElementById('chart-servizi'),

@@ -239,6 +239,96 @@ def test_un_pacchetto_venduto_dopo_mezzanotte_del_primo_conta_nel_mese_italiano(
     assert mesi[-2]["euro"] == 0.0    # non il precedente
 
 
+# Il rimborso di un pacchetto annullato (voce 82c-4, decisione 3): un
+# movimento negativo alla data dell'annullamento. La vendita resta intera
+# nel suo mese, così i mesi già visti non cambiano.
+
+def _primo_del_mese_alle_0030_utc():
+    """Le 00:30 del primo di questo mese a Roma, in UTC naive: il giorno prima."""
+    oggi_roma = datetime.now(ROME_TZ)
+    return datetime(oggi_roma.year, oggi_roma.month, 1, 0, 30, tzinfo=ROME_TZ)         .astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def pacchetto_annullato(db, utente, venduto, annullato, storno_cents, prezzo_cents=7000):
+    db.add(Package(user_id=utente.id, tipo="intro", sessioni_totali=2, sessioni_usate=0,
+                   durata_sessione_ore=2, prezzo_cents=prezzo_cents, created_at=venduto,
+                   annullato_at=annullato, storno_cents=storno_cents))
+    db.commit()
+
+
+def test_il_rimborso_e_un_movimento_negativo_alla_data_dell_annullamento(db):
+    from backend.services.incasso_service import movimenti_incasso
+    marco = crea_utente_db(db)
+    venduto, annullato = ORA - timedelta(days=40), ORA - timedelta(days=2)
+    pacchetto_annullato(db, marco, venduto, annullato, 3000)
+
+    movimenti = sorted(movimenti_incasso(db))
+
+    assert [tuple(m) for m in movimenti] == [(venduto, marco.id, 7000), (annullato, marco.id, -3000)]
+
+
+def test_il_rimborso_rispetta_i_filtri_dei_movimenti(db):
+    from backend.services.incasso_service import movimenti_incasso
+    marco = crea_utente_db(db)
+    luca = crea_utente_db(db, email="luca@example.com", nome="Luca")
+    venduto, annullato = ORA - timedelta(days=40), ORA - timedelta(days=2)
+    pacchetto_annullato(db, marco, venduto, annullato, 3000)
+
+    # Venduto prima del "dal", annullato dopo: resta solo il rimborso.
+    assert [m.cents for m in movimenti_incasso(db, dal_utc=ORA - timedelta(days=10))] == [-3000]
+    # Annullato anche lui prima del "dal": niente.
+    assert movimenti_incasso(db, dal_utc=ORA - timedelta(days=1)) == []
+    # Il rimborso è del cliente del pacchetto.
+    assert movimenti_incasso(db, user_ids=[luca.id]) == []
+    assert sum(m.cents for m in movimenti_incasso(db, user_ids=[marco.id])) == 4000
+
+
+def test_dashboard_e_clienti_tolgono_il_rimborso(client, db):
+    marco = crea_utente_db(db, nome="Marco")
+    pacchetto_annullato(db, marco, ORA - timedelta(days=40), ORA - timedelta(days=2), 3000)
+
+    dashboard = client.get("/admin/dashboard", headers=admin_headers()).json()
+    clienti = client.get("/admin/clienti", headers=admin_headers()).json()["items"]
+
+    assert dashboard["totale_incassato_euro"] == 40.0
+    assert {c["nome"]: c["totale_speso_euro"] for c in clienti} == {"Marco": 40.0}
+
+
+def test_il_rimborso_scende_nel_mese_dell_annullamento_e_non_in_quello_della_vendita(client, db):
+    """Venduto il mese scorso, annullato questo mese alle 00:30 del primo a
+    Roma, che in UTC è ancora il mese scorso: il rimborso va nel mese
+    italiano, e il mese corrente, senza altri incassi, diventa negativo."""
+    marco = crea_utente_db(db)
+    annullato = _primo_del_mese_alle_0030_utc()
+    pacchetto_annullato(db, marco, annullato - timedelta(days=10), annullato, 3000)
+
+    mesi = client.get("/admin/analytics", headers=admin_headers()).json()["incasso_per_mese"]
+
+    assert mesi[-2]["euro"] == 70.0    # il mese della vendita non cambia
+    assert mesi[-1]["euro"] == -30.0   # il mese dell'annullamento
+
+
+def test_un_annullamento_senza_rimborso_non_cambia_l_incasso(client, db):
+    marco = crea_utente_db(db)
+    pacchetto_annullato(db, marco, ORA - timedelta(days=40), ORA - timedelta(days=2), 0)
+
+    dashboard = client.get("/admin/dashboard", headers=admin_headers()).json()
+
+    assert dashboard["totale_incassato_euro"] == 70.0
+
+
+def test_uno_storno_vuoto_non_fa_fallire_la_dashboard(client, db):
+    # Solo una correzione a mano nel database può scrivere la data senza lo
+    # storno: -NULL farebbe sommare None, e la dashboard darebbe 500.
+    marco = crea_utente_db(db)
+    pacchetto_annullato(db, marco, ORA - timedelta(days=40), ORA - timedelta(days=2), None)
+
+    res = client.get("/admin/dashboard", headers=admin_headers())
+
+    assert res.status_code == 200, res.text
+    assert res.json()["totale_incassato_euro"] == 70.0
+
+
 # ─── 3. VERSO I SERVIZI ESTERNI ──────────────────────────────
 
 class ServizioInsertFinto:

@@ -50,7 +50,8 @@ def dashboard(
     ).count()
 
     # Definizione unica di incasso (services/incasso_service.py): sessioni
-    # svolte più pacchetti venduti, la stessa di analytics e lista clienti.
+    # svolte più pacchetti venduti, meno i rimborsi dei pacchetti annullati
+    # (82c-4), la stessa di analytics e lista clienti.
     # Senza movimenti sum() dà 0, non None come la SUM di SQL su zero righe.
     totale_incassato = sum(m.cents for m in movimenti_incasso(db))
 
@@ -156,8 +157,9 @@ def analytics(
             prenotazioni_per_utente[p.user_id] = prenotazioni_per_utente.get(p.user_id, 0) + 1
 
     # L'incasso non esce dal ciclo: comprende i pacchetti, che non sono
-    # prenotazioni, e solo le sessioni già svolte (definizione unica in
-    # services/incasso_service.py, la stessa della dashboard). Il mese è
+    # prenotazioni, i rimborsi dei pacchetti annullati, che possono portare
+    # un mese sotto zero (82c-4), e solo le sessioni già svolte (definizione
+    # unica in services/incasso_service.py, la stessa della dashboard). Il mese è
     # quello italiano: le 00:30 del primo novembre a Roma sono ancora il 31
     # ottobre in UTC, e raggruppando in UTC l'incasso cambierebbe mese.
     for m in movimenti_incasso(db, dal_utc=inizio_finestra_utc):

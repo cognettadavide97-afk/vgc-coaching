@@ -485,6 +485,11 @@ nav { flex: 1; padding: 1rem 0; }
     transition: width 0.4s;
 }
 
+/* Un valore negativo (voce 82c-4: un mese che ha rimborsato più di quanto ha
+   incassato). Grigio scuro e non rosso: il rosso è il colore di tutte le
+   barre, e la barra negativa deve distinguersi a colpo d'occhio. */
+.bar-fill.negativa { background: #555; }
+
 .bar-value { text-align: right; font-weight: 600; color: #333; }
 .form-inline input:focus, .form-inline select:focus { border-color: var(--color-red); }
 

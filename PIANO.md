@@ -33,7 +33,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   colonne (fatto); 82c-2 un pacchetto annullato non si vede e non si spende (anche nell'UPDATE condizionale della
   riserva) (fatto); 82c-3 POST /admin/pacchetti/{id}/annulla, con il 409 che elenca data e ora delle prenotazioni
   future (decisione del 22/12) e PackageResponse già esteso con annullato_at e storno_cents (fatto); 82c-4 storno
-  negli incassi, da mettere online prima dell'82c-5; 82c-5 bottone Annulla nella scheda Pacchetti, con il nome del
+  negli incassi come movimento negativo in `movimenti_incasso`, barra negativa grigia nel grafico mensile (fatto); 82c-5 bottone Annulla nella scheda Pacchetti, con il nome del
   cliente (solo frontend). Poi: 82d scheda Pacchetti leggibile e pacchetto
   visibile in prenotazioni e CSV; 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
   82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
