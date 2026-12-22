@@ -764,3 +764,24 @@ def test_il_bottone_pacchetto_ignora_le_altre_richieste(client, db, monkeypatch,
 
     assert res.status_code == 200, res.text
     assert db.query(Package).count() == 1
+
+
+
+# ─── ANNULLAMENTO DEL PACCHETTO, LO SPAZIO (voce 82c-1) ───────
+# Un pacchetto nasce valido: data di annullamento e storno vuoti. Li
+# scriverà solo l'Annulla dell'82c-3.
+
+@pytest.mark.parametrize("via", ["bottone", "attiva"])
+def test_un_pacchetto_nuovo_non_e_annullato(client, db, monkeypatch, via):
+    _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    if via == "bottone":
+        res = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "intro"})
+    else:
+        richiesta = crea_richiesta(db, utente["id"])
+        res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 200, res.text
+    pacchetto = db.query(Package).one()
+    assert pacchetto.annullato_at is None
+    assert pacchetto.storno_cents is None

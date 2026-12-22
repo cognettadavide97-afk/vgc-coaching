@@ -24,9 +24,19 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   in_attesa/attivata/rifiutata, sezione Richieste con Attiva e Rifiuta (motivo facoltativo, nessuna email al
   cliente), protezione dal doppio clic con UPDATE condizionale, 409 tradotto sul doppione in attesa, il bottone 🎁
   rimanda a Richieste se c'è una richiesta in attesa dello stesso pacchetto (eae4cca, 1d5ee5d, ffba7f4, 82b-4). Le
-  richieste arrivate prima dell'82b-4 non sono in tabella: si assegnano col 🎁. Poi: 82c stato del pacchetto, annullamento
-  con regola per le prenotazioni future, storno negli incassi, scadenza; 82d scheda Pacchetti leggibile e pacchetto visibile in prenotazioni e CSV;
-  82e conversione di una prenotazione in sessione del pacchetto e spostamento (79)
+  richieste arrivate prima dell'82b-4 non sono in tabella: si assegnano col 🎁. In corso, 82c annullamento del
+  pacchetto (decisioni del 22/12): annullato = data `annullato_at`, nessuna colonna stato ("esaurito" resta
+  calcolato); rimborso scritto dal coach fra 0 e il prezzo, con la quota proporzionale proposta (`storno_cents`);
+  negli incassi movimento negativo alla data dell'annullamento, mesi passati invariati (controllare il grafico mensile
+  con una barra negativa); Annulla rifiutato con 409 e il numero delle prenotazioni future finché ce ne sono (si
+  cancellano dal pannello); nessuna email al cliente; la richiesta collegata resta "attivata". Sotto-pezzi: 82c-1
+  colonne (fatto); 82c-2 un pacchetto annullato non si vede e non si spende (anche nell'UPDATE condizionale della
+  riserva); 82c-3 POST Annulla con UPDATE condizionale su `annullato_at` vuoto; 82c-4 storno negli incassi; 82c-5
+  bottone Annulla nella scheda Pacchetti, con il nome del cliente. Poi: 82d scheda Pacchetti leggibile e pacchetto
+  visibile in prenotazioni e CSV; 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
+  82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
+  mesi, da decidere insieme con una regola commerciale (sito ed email oggi non parlano di scadenze; rischio concreto
+  dal 2028 circa)
 - [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
   dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto o da Richieste → Attiva, nei Deploy Logs: "Email di attivazione pacchetto inviata
   (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
