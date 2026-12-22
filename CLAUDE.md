@@ -50,6 +50,10 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   transazione teneva il lock su slot e credito fino a 60 s contro i 50 s di attesa di MySQL, e chi prenotava lo
   stesso slot riceveva un 500 (R4, voci 11-12, provato sul MySQL locale). L'id si salva solo se la prenotazione
   è ancora `confirmed`, altrimenti l'evento si elimina: una cancellazione arrivata durante la chiamata non lo trova.
+- `routers/admin/packages.py` — `_chiudi_richiesta`: la richiesta si chiude con un solo UPDATE che contiene
+  `stato='in_attesa'`, e solo se trova la riga nasce il pacchetto, nella stessa transazione; l'email parte dopo il
+  commit. Separare lettura e scrittura, o creare il pacchetto prima, fa nascere due pacchetti (e due incassi) da un
+  doppio clic o da due schede aperte (82b-2).
 - `scheduler.py:38-48` e `:399` — env var lette a livello di modulo e `BackgroundScheduler(job_defaults=...)`
   senza timezone: toccarlo sposta l'orario reale di tutti i job (R11/D3, interventi 13/17).
   `TOLLERANZA_RITARDI` (`misfire_grace_time=None`) fa partire in ritardo invece di saltare: con il default di

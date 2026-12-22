@@ -8,6 +8,8 @@
 import csv
 import io
 import itertools
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from backend.models.users import User
@@ -519,3 +521,212 @@ def test_la_lista_clienti_non_contiene_il_telefono(client, db):
     cliente = client.get("/admin/clienti", headers=admin_headers()).json()["items"][0]
 
     assert "telefono" not in cliente
+
+
+
+# ─── RICHIESTE DI PACCHETTO (voce 82b-2) ──────────────────────
+# Le richieste salvate dal sito (dall'82b-4) si evadono dal pannello: Attiva
+# assegna il pacchetto richiesto, Rifiuta chiude la richiesta con un motivo
+# facoltativo. Ogni richiesta si chiude una volta sola.
+
+def crea_richiesta(db, user_id, tipo="intro", **campi):
+    from backend.models.package_request import PackageRequest
+    richiesta = PackageRequest(user_id=user_id, tipo=tipo, **campi)
+    db.add(richiesta)
+    db.commit()
+    db.refresh(richiesta)
+    return richiesta
+
+
+def _cattura_attivazioni(monkeypatch):
+    import backend.routers.admin.packages as packages_router
+    inviate = []
+    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", lambda **kwargs: inviate.append(kwargs))
+    return inviate
+
+
+def test_la_lista_delle_richieste_richiede_l_admin(client, db):
+    assert client.get("/admin/pacchetti-richieste").status_code == 401
+
+
+def test_la_lista_delle_richieste_filtra_per_stato_in_ora_di_roma(client, db):
+    utente = crea_utente(client)
+    # 22:30 UTC del 14 luglio = 00:30 del 15 luglio in Italia (CEST, UTC+2).
+    crea_richiesta(db, utente["id"], messaggio="Vorrei il pacchetto", created_at=datetime(2026, 7, 14, 22, 30))
+    crea_richiesta(db, utente["id"], tipo="team", stato="rifiutata", motivo="Non ha pagato",
+                   chiusa_at=datetime(2026, 7, 16, 8, 0))
+
+    tutte = client.get("/admin/pacchetti-richieste", headers=admin_headers()).json()
+    in_attesa = client.get("/admin/pacchetti-richieste?stato=in_attesa", headers=admin_headers()).json()
+
+    assert tutte["totale"] == 2
+    assert in_attesa["totale"] == 1
+    richiesta = in_attesa["items"][0]
+    assert richiesta["stato"] == "in_attesa"
+    assert richiesta["tipo"] == "intro"
+    assert richiesta["messaggio"] == "Vorrei il pacchetto"
+    assert richiesta["creata_il"] == "15/07/2026 00:30"
+    assert richiesta["chiusa_il"] is None
+    assert richiesta["cliente"]["email"] == "mario@example.com"
+    rifiutata = next(r for r in tutte["items"] if r["stato"] == "rifiutata")
+    assert rifiutata["motivo"] == "Non ha pagato"
+    assert rifiutata["chiusa_il"] == "16/07/2026 10:00"
+
+
+def test_uno_stato_sconosciuto_nella_lista_riceve_422(client, db):
+    res = client.get("/admin/pacchetti-richieste?stato=boh", headers=admin_headers())
+    assert res.status_code == 422
+
+
+def test_attivare_una_richiesta_assegna_il_pacchetto_richiesto(client, db, monkeypatch):
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"], tipo="team")
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 200, res.text
+    pacchetto = db.query(Package).one()
+    assert pacchetto.tipo == "team"
+    assert pacchetto.user_id == utente["id"]
+    db.refresh(richiesta)
+    assert richiesta.stato == "attivata"
+    assert richiesta.package_id == pacchetto.id
+    assert richiesta.chiusa_at is not None
+    assert len(inviate) == 1
+    assert inviate[0]["riferimento"] == f"pacchetto {pacchetto.id}"
+
+
+def test_una_richiesta_si_attiva_una_volta_sola(client, db, monkeypatch):
+    # Doppio clic, o due schede aperte: un solo pacchetto, una sola email,
+    # un solo incasso.
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+
+    primo = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+    secondo = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert primo.status_code == 200, primo.text
+    assert secondo.status_code == 409
+    assert db.query(Package).count() == 1
+    assert len(inviate) == 1
+
+
+def test_la_gara_fra_due_attivazioni_la_vince_una_sola(client, db, monkeypatch):
+    """Due attivazioni simultanee: la seconda legge la richiesta ancora in
+    attesa, ma prima che scriva la prima l'ha già chiusa. Il gancio sulla
+    verifica del cliente, che sta fra la lettura e la scrittura, chiude la
+    richiesta da un'altra sessione e fa il commit: l'UPDATE condizionale
+    non trova più "in_attesa" e la richiesta perde, senza pacchetto."""
+    import backend.routers.admin.packages as packages_router
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+    verifica_vera = packages_router._verifica_assegnabile
+
+    def verifica_mentre_un_altro_attiva(cliente):
+        verifica_vera(cliente)
+        from backend.models.package_request import PackageRequest
+        with TestingSessionLocal() as altra:
+            altra.query(PackageRequest).filter(PackageRequest.id == richiesta.id).update({"stato": "attivata"})
+            altra.commit()
+
+    monkeypatch.setattr(packages_router, "_verifica_assegnabile", verifica_mentre_un_altro_attiva)
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 409
+    assert db.query(Package).count() == 0
+    assert inviate == []
+
+
+def test_attivare_per_un_cliente_senza_discord_lascia_la_richiesta_in_attesa(client, db, monkeypatch):
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = User(nome="Luigi", email="luigi.richiesta@example.com")
+    db.add(utente)
+    db.commit()
+    richiesta = crea_richiesta(db, utente.id)
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 409
+    assert "Discord" in res.json()["detail"]
+    db.refresh(richiesta)
+    assert richiesta.stato == "in_attesa"
+    assert db.query(Package).count() == 0
+    assert inviate == []
+
+
+def test_attivare_un_tipo_uscito_dal_catalogo_riceve_409(client, db, monkeypatch):
+    # Una richiesta salvata con un tipo che il listino non ha più: un
+    # KeyError sarebbe un 500.
+    _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"], tipo="vecchio")
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 409
+    db.refresh(richiesta)
+    assert richiesta.stato == "in_attesa"
+
+
+@pytest.mark.parametrize("corpo, motivo_salvato", [
+    ({"motivo": "  Non ha pagato  "}, "Non ha pagato"),
+    ({"motivo": "   "}, None),
+    ({}, None),
+], ids=["con_motivo", "motivo_vuoto", "senza_motivo"])
+def test_rifiutare_una_richiesta_la_chiude_senza_pacchetto(client, db, monkeypatch, corpo, motivo_salvato):
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/rifiuta", headers=admin_headers(), json=corpo)
+
+    assert res.status_code == 200, res.text
+    db.refresh(richiesta)
+    assert richiesta.stato == "rifiutata"
+    assert richiesta.motivo == motivo_salvato
+    assert richiesta.chiusa_at is not None
+    assert db.query(Package).count() == 0
+    assert inviate == []
+
+
+def test_un_motivo_troppo_lungo_riceve_422(client, db):
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/rifiuta", headers=admin_headers(),
+                      json={"motivo": "x" * 501})
+
+    assert res.status_code == 422
+    db.refresh(richiesta)
+    assert richiesta.stato == "in_attesa"
+
+
+@pytest.mark.parametrize("prima, poi", [
+    ("attiva", "rifiuta"), ("rifiuta", "attiva"), ("rifiuta", "rifiuta"),
+])
+def test_una_richiesta_chiusa_non_si_riapre(client, db, monkeypatch, prima, poi):
+    _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+
+    assert client.post(f"/admin/pacchetti-richieste/{richiesta.id}/{prima}", headers=admin_headers(), json={}).status_code == 200
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/{poi}", headers=admin_headers(), json={})
+
+    assert res.status_code == 409
+    assert db.query(Package).count() == (1 if prima == "attiva" else 0)
+
+
+@pytest.mark.parametrize("azione", ["attiva", "rifiuta"])
+def test_una_richiesta_inesistente_riceve_404(client, db, azione):
+    res = client.post(f"/admin/pacchetti-richieste/999/{azione}", headers=admin_headers(), json={})
+    assert res.status_code == 404
+
+
+@pytest.mark.parametrize("azione", ["attiva", "rifiuta"])
+def test_attiva_e_rifiuta_richiedono_l_admin(client, db, azione):
+    res = client.post(f"/admin/pacchetti-richieste/1/{azione}", json={})
+    assert res.status_code == 401

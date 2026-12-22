@@ -20,9 +20,11 @@ import pytest
 from backend.models.booking import Booking
 from backend.models.review import Review
 from backend.models.users import User
+from backend.models.package_request import PackageRequest
 from backend.schemas.booking import BookingCreate
 from backend.schemas.consulenza import ConsulenzaCreate
 from backend.schemas.review import ReviewCreate
+from backend.schemas.pacchetto_richiesta import RifiutoRichiesta
 from conftest import apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 14, 0)
@@ -49,6 +51,9 @@ def _limite(schema, campo):
     (BookingCreate, "replay_code", Booking.__table__.c.replay_code),
     (BookingCreate, "note_cliente", Booking.__table__.c.note_cliente),
     (ReviewCreate, "commento", Review.__table__.c.commento),
+    # Il motivo del rifiuto lo scrive il coach, non il pubblico: la regola è
+    # la stessa, un testo oltre la colonna darebbe un 500 (voce 82b-2).
+    (RifiutoRichiesta, "motivo", PackageRequest.__table__.c.motivo),
 ])
 def test_ogni_testo_dei_moduli_pubblici_entra_nella_sua_colonna(schema, campo, colonna):
     limite = _limite(schema, campo)
