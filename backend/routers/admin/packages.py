@@ -6,6 +6,9 @@ attivando una richiesta arrivata dal sito (voce 82b). Le due strade usano
 le stesse funzioni private qui sotto: stessa guardia, stessi prezzi dal
 catalogo, stessa email. Il bottone ha un controllo in più: se il cliente ha
 una richiesta in attesa dello stesso pacchetto, rimanda all'Attiva (82b-4).
+
+Un pacchetto finisce con l'Annulla (voce 82c-3): non si spende più, e il
+rimborso concordato in privato esce dagli incassi.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,7 +17,8 @@ from backend.database import get_db
 from backend.models.users import User
 from backend.models.package import Package
 from backend.models.package_request import PackageRequest
-from backend.schemas.package import PackageCreate, PackageResponse
+from backend.models.booking import Booking
+from backend.schemas.package import PackageCreate, PackageResponse, AnnullamentoPacchetto
 from backend.schemas.pacchetto_richiesta import RifiutoRichiesta
 from backend.routers.admin import get_admin
 from backend.services.listino_service import CATALOGO_PACCHETTI
@@ -129,6 +133,97 @@ def crea_pacchetto(
 
     _avvisa_attivazione(utente, db_pacchetto)
     return db_pacchetto
+
+
+@router.post("/pacchetti/{pacchetto_id}/annulla", response_model=PackageResponse)
+def annulla_pacchetto(
+    pacchetto_id: int,
+    dati: AnnullamentoPacchetto,
+    admin: str = Depends(get_admin),
+    db: Session = Depends(get_db)
+):
+    """Annulla un pacchetto e registra il rimborso concordato (voce 82c).
+
+    Da quel momento il pacchetto non compare più fra quelli del cliente e
+    non si spende (82c-2). Rifiutato finché il pacchetto ha prenotazioni
+    future (decisione 4): si cancellano prima dalla sezione Prenotazioni.
+    Nessuna email al cliente (decisione 5), e la richiesta da cui il
+    pacchetto è nato resta "attivata".
+    """
+    pacchetto = db.query(Package).filter(Package.id == pacchetto_id).first()
+    if not pacchetto:
+        raise HTTPException(status_code=404, detail="Pacchetto non trovato")
+
+    # Il prezzo non cambia dopo la creazione: leggerlo qui, prima del lock,
+    # va bene. 400 con una frase, come gli altri controlli di merito del
+    # pannello (availability.py, clients.py); il 422 resta della forma. Su un
+    # pacchetto già annullato un rimborso oltre il prezzo riceve questo 400 e
+    # non il 409: nessun danno, e il pannello propone sempre un importo valido.
+    if dati.storno_cents > pacchetto.prezzo_cents:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Il rimborso non può superare il prezzo del pacchetto (€{pacchetto.prezzo_cents / 100:.2f})."
+        )
+
+    # Primo: l'annullamento, con un solo UPDATE che contiene la condizione,
+    # come _chiudi_richiesta. Due Annulla (doppio clic, due schede) si
+    # mettono in fila sul lock della riga, e il secondo non trova più
+    # annullato_at vuoto: un solo storno. Anche create_booking scala il
+    # credito con un UPDATE su questa riga, prima di inserire la
+    # prenotazione: da qui al commit nessuna prenotazione nuova del
+    # pacchetto può salvarsi, e una che arriva dopo trova il pacchetto
+    # annullato (pacchetto_esaurito). rowcount conta le righe trovate
+    # (FOUND_ROWS); 0 vuol dire già annullato, o, in un caso che richiede
+    # l'oblio del cliente nello stesso istante da un'altra scheda,
+    # cancellato: il messaggio direbbe "già annullato", accettato.
+    annullati = db.query(Package).filter(
+        Package.id == pacchetto_id,
+        Package.annullato_at.is_(None)
+    ).update({Package.annullato_at: ora_utc_naive(), Package.storno_cents: dati.storno_cents},
+             synchronize_session=False)
+    if annullati == 0:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Il pacchetto è già stato annullato: ricarica la lista.")
+
+    # Poi, con la riga bloccata, le prenotazioni future. Due regole, tutte e
+    # due necessarie:
+    # - DOPO l'UPDATE: una prenotazione che create_booking salva mentre
+    #   l'Annulla aspetta il lock esiste solo da quel momento;
+    # - con una lettura con lock condiviso (with_for_update(read=True): FOR
+    #   SHARE su MySQL 8 e successivi, LOCK IN SHARE MODE prima; SQLite la
+    #   ignora). Su MySQL (REPEATABLE READ) una SELECT normale legge la
+    #   fotografia scattata dalla prima lettura della transazione, cioè
+    #   quella del pacchetto qui sopra, e non vedrebbe quella prenotazione.
+    #   La lettura con lock legge l'ultimo dato salvato, come l'UPDATE.
+    # Senza l'una o l'altra nascerebbe una sessione futura su un pacchetto
+    # annullato. "Diversa da cancelled" e non "confirmed": un no_show futuro,
+    # segnato per errore, può tornare confirmed (admin/bookings.py).
+    # "Futura" come per la cancellazione del cliente: una sessione già
+    # iniziata è usata e non blocca.
+    future = db.query(Booking.start_time).filter(
+        Booking.package_id == pacchetto_id,
+        Booking.status != "cancelled",
+        Booking.start_time > ora_utc_naive()
+    ).order_by(Booking.start_time).with_for_update(read=True).all()
+    if future:
+        # Il rollback toglie anche data e storno appena scritti.
+        db.rollback()
+        # Data e ora di ciascuna (decisione del 22/12): fino all'82d la
+        # lista Prenotazioni non dice a quale pacchetto appartiene una
+        # prenotazione, e con il solo numero il coach dovrebbe indovinare.
+        date = ", ".join(" ".join(formatta_data_ora_rome(riga.start_time)) for riga in future)
+        if len(future) == 1:
+            quante, cancellale = "1 prenotazione futura", "cancellala"
+        else:
+            quante, cancellale = f"{len(future)} prenotazioni future", "cancellale"
+        raise HTTPException(
+            status_code=409,
+            detail=f"Il pacchetto ha {quante} ({date}): {cancellale} dalla sezione Prenotazioni, poi annulla il pacchetto."
+        )
+
+    db.commit()
+    db.refresh(pacchetto)
+    return pacchetto
 
 
 # ─── RICHIESTE DI PACCHETTO (voce 82b) ──────────────────────

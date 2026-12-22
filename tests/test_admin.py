@@ -785,3 +785,256 @@ def test_un_pacchetto_nuovo_non_e_annullato(client, db, monkeypatch, via):
     pacchetto = db.query(Package).one()
     assert pacchetto.annullato_at is None
     assert pacchetto.storno_cents is None
+
+
+# ─── ANNULLA DEL PACCHETTO (voce 82c-3) ───────────────────────
+# Decisioni del 22/12: il rimborso lo scrive il coach, da 0 al prezzo; con
+# prenotazioni future l'Annulla si rifiuta e le elenca (numero, data e ora);
+# nessuna email al cliente; la richiesta collegata resta "attivata". Un
+# pacchetto si annulla una volta sola, come una richiesta si chiude una volta
+# sola.
+
+PRENOTAZIONE_FUTURA = datetime(2030, 1, 7, 12, 0, 0)  # 13:00 a Roma (CET)
+
+
+def _pacchetto_da_annullare(db, user_id, prezzo_cents=7000):
+    pacchetto = Package(user_id=user_id, tipo="intro", sessioni_totali=2, sessioni_usate=0,
+                        durata_sessione_ore=2, prezzo_cents=prezzo_cents)
+    db.add(pacchetto)
+    db.commit()
+    db.refresh(pacchetto)
+    return pacchetto
+
+
+def _prenotazione_del_pacchetto(db, user_id, pacchetto_id, inizio, stato="confirmed"):
+    prenotazione = Booking(user_id=user_id, start_time=inizio, duration_hours=2, price_cents=0,
+                           service_type="team_building", status=stato, package_id=pacchetto_id)
+    db.add(prenotazione)
+    db.commit()
+    return prenotazione
+
+
+def _annulla(client, pacchetto_id, corpo):
+    return client.post(f"/admin/pacchetti/{pacchetto_id}/annulla", headers=admin_headers(), json=corpo)
+
+
+def _stato_annullamento(db, pacchetto_id):
+    # La sessione dei test ha già letto il pacchetto: senza expire_all
+    # restituirebbe i valori di prima dell'endpoint.
+    db.expire_all()
+    pacchetto = db.get(Package, pacchetto_id)
+    return pacchetto.annullato_at, pacchetto.storno_cents
+
+
+def test_annullare_un_pacchetto_salva_data_e_rimborso(client, db, monkeypatch):
+    from backend.services.timezone_service import formatta_data_ora_rome
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    richiesta = crea_richiesta(db, utente["id"], stato="attivata", package_id=pacchetto.id)
+
+    res = _annulla(client, pacchetto.id, {"storno_cents": 3500})
+
+    assert res.status_code == 200, res.text
+    annullato_at, storno = _stato_annullamento(db, pacchetto.id)
+    assert annullato_at is not None
+    assert storno == 3500
+    # Ora di Roma come created_at (voce 20): confronto con il valore salvato,
+    # non con un'ora calcolata a parte che potrebbe cadere nel minuto dopo.
+    assert res.json()["annullato_at"] == " ".join(formatta_data_ora_rome(annullato_at))
+    assert res.json()["storno_cents"] == 3500
+    # Decisione 5: nessuna email. La richiesta collegata resta com'era.
+    assert inviate == []
+    db.refresh(richiesta)
+    assert richiesta.stato == "attivata"
+
+
+@pytest.mark.parametrize("storno", [0, 7000])
+def test_il_rimborso_va_da_zero_al_prezzo(client, db, storno):
+    # 0: annullamento senza rimborso. Il prezzo intero: pacchetto assegnato
+    # per errore.
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+
+    res = _annulla(client, pacchetto.id, {"storno_cents": storno})
+
+    assert res.status_code == 200, res.text
+    assert _stato_annullamento(db, pacchetto.id)[1] == storno
+
+
+def test_un_rimborso_oltre_il_prezzo_e_rifiutato(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+
+    res = _annulla(client, pacchetto.id, {"storno_cents": 7001})
+
+    assert res.status_code == 400
+    assert res.json()["detail"] == "Il rimborso non può superare il prezzo del pacchetto (€70.00)."
+    assert _stato_annullamento(db, pacchetto.id) == (None, None)
+
+
+# true, "500" e 5.0 Pydantic li convertirebbe da sé (in 1, 500 e 5): un
+# bug del pannello che manda false registrerebbe un rimborso di 0.
+@pytest.mark.parametrize("corpo", [
+    {}, {"storno_cents": -1}, {"storno_cents": None}, {"storno_cents": True}, {"storno_cents": False},
+    {"storno_cents": "500"}, {"storno_cents": 5.0}, {"storno_cents": 5.5},
+])
+def test_un_rimborso_non_valido_riceve_422(client, db, corpo):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+
+    res = _annulla(client, pacchetto.id, corpo)
+
+    assert res.status_code == 422
+    assert _stato_annullamento(db, pacchetto.id) == (None, None)
+
+
+def test_annullare_un_pacchetto_inesistente_riceve_404(client, db):
+    res = _annulla(client, 999, {"storno_cents": 0})
+
+    assert res.status_code == 404
+    assert res.json()["detail"] == "Pacchetto non trovato"
+
+
+def test_annullare_richiede_l_admin(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+
+    res = client.post(f"/admin/pacchetti/{pacchetto.id}/annulla", json={"storno_cents": 0})
+
+    assert res.status_code == 401
+    assert _stato_annullamento(db, pacchetto.id) == (None, None)
+
+
+def test_un_pacchetto_si_annulla_una_volta_sola(client, db):
+    # Doppio clic, o due schede aperte: un solo storno, quello del primo.
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+
+    primo = _annulla(client, pacchetto.id, {"storno_cents": 3500})
+    secondo = _annulla(client, pacchetto.id, {"storno_cents": 7000})
+
+    assert primo.status_code == 200, primo.text
+    assert secondo.status_code == 409
+    assert secondo.json()["detail"] == "Il pacchetto è già stato annullato: ricarica la lista."
+    assert _stato_annullamento(db, pacchetto.id)[1] == 3500
+
+
+def test_una_prenotazione_futura_blocca_l_annullamento(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+
+    res = _annulla(client, pacchetto.id, {"storno_cents": 3500})
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == ("Il pacchetto ha 1 prenotazione futura (07/01/2030 13:00): "
+                                    "cancellala dalla sezione Prenotazioni, poi annulla il pacchetto.")
+    # Il rollback toglie anche data e storno già scritti dall'UPDATE.
+    assert _stato_annullamento(db, pacchetto.id) == (None, None)
+
+
+def test_le_prenotazioni_future_sono_elencate_in_ordine(client, db):
+    # Anche un no_show futuro blocca: segnato per errore, può tornare
+    # confirmed (transizione ammessa in admin/bookings.py).
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA + timedelta(days=7), stato="no_show")
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+    # Senza questo indice SQLite legge le righe nell'ordine di inserimento,
+    # come MySQL quando passa dall'indice della chiave esterna package_id.
+    # Con l'indice le darebbe già ordinate per data, e il test passerebbe
+    # anche senza l'order_by dell'endpoint. Lo schema si ricrea a ogni test.
+    from sqlalchemy import text
+    db.execute(text("DROP INDEX ix_bookings_start_time"))
+    db.commit()
+
+    res = _annulla(client, pacchetto.id, {"storno_cents": 0})
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == ("Il pacchetto ha 2 prenotazioni future (07/01/2030 13:00, 14/01/2030 13:00): "
+                                    "cancellale dalla sezione Prenotazioni, poi annulla il pacchetto.")
+    assert _stato_annullamento(db, pacchetto.id) == (None, None)
+
+
+@pytest.mark.parametrize("caso", ["passata", "futura_cancellata", "futura_di_un_altro_pacchetto"])
+def test_le_altre_prenotazioni_non_bloccano(client, db, caso):
+    # Una prenotazione passata è una sessione usata; una cancellata ha già
+    # restituito il credito; quella di un altro pacchetto non c'entra.
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    if caso == "passata":
+        _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, datetime(2020, 1, 7, 12, 0))
+    elif caso == "futura_cancellata":
+        _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA, stato="cancelled")
+    else:
+        altro = _pacchetto_da_annullare(db, utente["id"])
+        _prenotazione_del_pacchetto(db, utente["id"], altro.id, PRENOTAZIONE_FUTURA)
+
+    res = _annulla(client, pacchetto.id, {"storno_cents": 0})
+
+    assert res.status_code == 200, res.text
+
+
+def test_una_prenotazione_salvata_durante_l_annullamento_lo_ferma(client, db):
+    """Il conteggio delle prenotazioni future viene DOPO l'UPDATE che blocca
+    la riga del pacchetto. L'"intruso" scatta subito prima di quell'UPDATE e
+    inserisce una prenotazione futura, come create_booking che la salva
+    proprio allora: contata prima dell'UPDATE sfuggirebbe, e nascerebbe una
+    sessione futura su un pacchetto annullato. Su SQLite c'è una sola
+    connessione, quindi il test prova l'ordine ma non il lock condiviso del
+    conteggio: quello si prova sul MySQL locale. La prenotazione dell'intruso
+    sta nella stessa transazione, e sparisce con il rollback del 409."""
+    from sqlalchemy import event
+    from conftest import TEST_ENGINE
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    scattato = []
+
+    def intruso(conn, cursor, statement, parameters, context, executemany):
+        if not scattato and statement.lstrip().upper().startswith("UPDATE PACKAGES"):
+            scattato.append(True)
+            altro = conn.connection.cursor()
+            # Formato di SQLAlchemy per i DateTime su SQLite: confrontato come
+            # testo, un formato diverso sbaglierebbe il "dopo adesso".
+            altro.execute(
+                "INSERT INTO bookings (user_id, start_time, duration_hours, price_cents, service_type, status, "
+                "package_id, reminder_sent, review_email_sent) VALUES (?, ?, 2, 0, 'team_building', 'confirmed', ?, 0, 0)",
+                (utente["id"], PRENOTAZIONE_FUTURA.strftime("%Y-%m-%d %H:%M:%S.%f"), pacchetto.id))
+            altro.close()
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
+    try:
+        res = _annulla(client, pacchetto.id, {"storno_cents": 3500})
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", intruso)
+
+    assert scattato, "l'intruso non è scattato: il test non prova nulla"
+    assert res.status_code == 409, res.text
+    assert "1 prenotazione futura" in res.json()["detail"]
+    assert _stato_annullamento(db, pacchetto.id) == (None, None)
+
+
+def test_un_pacchetto_annullato_sparisce_dai_pacchetti_del_cliente(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    cookies = studente_cookies(utente["id"], utente["email"])
+    assert len(client.get("/users/pacchetti-attivi", cookies=cookies).json()) == 1
+
+    assert _annulla(client, pacchetto.id, {"storno_cents": 0}).status_code == 200
+
+    assert client.get("/users/pacchetti-attivi", cookies=cookies).json() == []
+
+
+def test_la_lista_pacchetti_mostra_l_annullamento(client, db):
+    utente = crea_utente(client)
+    valido = _pacchetto_da_annullare(db, utente["id"])
+    annullato = _pacchetto_da_annullare(db, utente["id"])
+    assert _annulla(client, annullato.id, {"storno_cents": 1200}).status_code == 200
+
+    pacchetti = {p["id"]: p for p in client.get("/admin/pacchetti", headers=admin_headers()).json()}
+
+    assert pacchetti[valido.id]["annullato_at"] is None
+    assert pacchetti[valido.id]["storno_cents"] is None
+    assert pacchetti[annullato.id]["annullato_at"] is not None
+    assert pacchetti[annullato.id]["storno_cents"] == 1200

@@ -54,6 +54,11 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   `stato='in_attesa'`, e solo se trova la riga nasce il pacchetto, nella stessa transazione; l'email parte dopo il
   commit. Separare lettura e scrittura, o creare il pacchetto prima, fa nascere due pacchetti (e due incassi) da un
   doppio clic o da due schede aperte (82b-2).
+- `routers/admin/packages.py` — `annulla_pacchetto`: prima l'UPDATE condizionale su `annullato_at` vuoto, poi il
+  conteggio delle prenotazioni future con `with_for_update(read=True)`. Contate prima dell'UPDATE, o con una SELECT
+  normale (che su REPEATABLE READ legge la fotografia della prima lettura), una prenotazione salvata da
+  `create_booking` mentre l'Annulla aspetta il lock sfugge, e resta una sessione futura su un pacchetto annullato
+  (82c-3, provato sul MySQL locale).
 - `scheduler.py:38-48` e `:399` — env var lette a livello di modulo e `BackgroundScheduler(job_defaults=...)`
   senza timezone: toccarlo sposta l'orario reale di tutti i job (R11/D3, interventi 13/17).
   `TOLLERANZA_RITARDI` (`misfire_grace_time=None`) fa partire in ritardo invece di saltare: con il default di

@@ -1,8 +1,8 @@
 """Schemi Pydantic per i pacchetti di sessioni."""
 
-from pydantic import ConfigDict, BaseModel, field_serializer
+from pydantic import ConfigDict, BaseModel, Field, field_serializer
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Optional
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.timezone_service import formatta_data_ora_rome
 
@@ -31,14 +31,32 @@ class PackageResponse(BaseModel):
     durata_sessione_ore: int
     prezzo_cents: int
     created_at: datetime
+    # Voce 82c-3: vuoti finché il pacchetto è valido. Il pannello li usa per
+    # distinguere un pacchetto annullato e mostrare quanto è stato restituito.
+    annullato_at: Optional[datetime] = None
+    storno_cents: Optional[int] = None
 
     # Il pannello mostra ogni orario in ora di Roma, "gg/mm/aaaa hh:mm", come
     # prenotazioni e recensioni: il valore nel database è UTC naive, e
     # mandarlo grezzo lo faceva comparire sfalsato di un'ora d'inverno e di
     # due d'estate, a volte con il giorno prima (voce 20). La conversione sta
     # qui, al bordo, e non nel JS: CLAUDE.md, "Orari".
-    @field_serializer("created_at")
-    def _created_at_in_ora_di_roma(self, valore: datetime) -> str:
-        return " ".join(formatta_data_ora_rome(valore))
+    @field_serializer("created_at", "annullato_at")
+    def _data_in_ora_di_roma(self, valore: Optional[datetime]) -> Optional[str]:
+        return " ".join(formatta_data_ora_rome(valore)) if valore else None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AnnullamentoPacchetto(BaseModel):
+    """Corpo di POST /admin/pacchetti/{id}/annulla (voce 82c-3).
+
+    Il rimborso lo scrive il coach, perché si concorda in privato come il
+    pagamento (decisione 2): da 0 al prezzo del pacchetto, in centesimi. Il
+    tetto dipende dal pacchetto, quindi lo controlla l'endpoint. Obbligatorio:
+    un rimborso dimenticato non deve diventare 0 per caso. strict perché in
+    modalità normale Pydantic convertirebbe da sé true in 1, false in 0, "500"
+    in 500 e 5.0 in 5: un pannello guasto che manda false registrerebbe un
+    rimborso di 0 senza che nessuno se ne accorga.
+    """
+    storno_cents: int = Field(ge=0, strict=True)
