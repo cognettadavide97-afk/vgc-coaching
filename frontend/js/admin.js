@@ -1,5 +1,6 @@
 // Script del pannello di amministrazione: dashboard, analytics,
-// prenotazioni, clienti, disponibilità, pacchetti e recensioni.
+// prenotazioni, clienti, disponibilità, richieste di pacchetto, pacchetti e
+// recensioni.
 //
 // È il file più grande del frontend perché il pannello copre molte aree.
 // Ogni sezione segue lo stesso schema: una funzione caricaX() che
@@ -15,7 +16,7 @@ let token = null;
 // tiene traccia della pagina corrente di ciascuna lista, cosi le azioni
 // (nota, cambio stato, elimina...) possono ricaricare la stessa pagina
 // invece di riportare sempre l'admin a pagina 1
-const paginaCorrente = { prenotazioni: 1, clienti: 1 };
+const paginaCorrente = { prenotazioni: 1, clienti: 1, richieste: 1 };
 
 // ─── AZIONI SU RIGHE (delegazione eventi, al posto di onclick inline) ─
 // PERCHÉ esiste questo blocco: prima i bottoni "Note/Pacchetto/Elimina"
@@ -41,6 +42,7 @@ const paginaCorrente = { prenotazioni: 1, clienti: 1 };
 // (contesto "contenuto", lì escapeHtml è la difesa giusta).
 let clientiPerId = {};
 let prenotazioniPerId = {};
+let richiestePerId = {};
 
 function agganciaDelegato(container, gestore) {
     // Aggancia il gestore UNA VOLTA SOLA per contenitore: il listener sta
@@ -241,6 +243,7 @@ function caricaSezione(nome) {
         caricaBlocchi();
         caricaAnteprima(0);
     }
+    if (nome === 'richieste') caricaRichieste();
     if (nome === 'pacchetti') caricaPacchetti();
     if (nome === 'recensioni') caricaRecensioni();
 }
@@ -846,6 +849,152 @@ async function caricaPacchetti() {
     } catch (errore) {
         mostraErrore(container, errore);
     }
+}
+
+// ─── RICHIESTE DI PACCHETTO (voce 82b) ───────────────────────
+// Le richieste che il sito salva quando un cliente chiede un pacchetto.
+// "Attiva" assegna il pacchetto richiesto (POST .../attiva), "Rifiuta" chiude
+// la richiesta con un motivo facoltativo che resta solo qui (POST
+// .../rifiuta). Una richiesta si chiude una volta sola: il server rifiuta con
+// 409 la seconda (_chiudi_richiesta in routers/admin/packages.py), anche da
+// un'altra scheda aperta.
+function badgeRichiesta(stato) {
+    const map = {
+        'in_attesa': '<span class="badge badge-pending">In attesa</span>',
+        'attivata': '<span class="badge badge-confirmed">Attivata</span>',
+        'rifiutata': '<span class="badge badge-cancelled">Rifiutata</span>'
+    };
+    return map[stato] || escapeHtml(stato);   // come badgeStato
+}
+
+// Senza listino si mostra la chiave grezza, come nomePacchetto.
+function descriviPacchettoRichiesto(tipo) {
+    const p = listino && listino.pacchetti[tipo];
+    if (!p) return escapeHtml(tipo);
+    return `${escapeHtml(p.nome)}<br><small style="color:#888">${p.sessioni_totali} sessioni — €${(p.prezzo_cents / 100).toFixed(2)}</small>`;
+}
+
+async function caricaRichieste(pagina = 1) {
+    paginaCorrente.richieste = pagina;
+    const stato = document.getElementById('filtro-richieste').value;
+    const params = new URLSearchParams({ pagina: pagina, per_pagina: 20 });
+    if (stato) params.set('stato', stato);
+    const container = document.getElementById('lista-richieste');
+
+    try {
+        const res = await chiamaApi(`/admin/pacchetti-richieste?${params}`);
+        const dati = await res.json();
+        const richieste = dati.items;
+
+        if (richieste.length === 0) {
+            container.innerHTML = '<p style="color:#aaa; padding:1rem">Nessuna richiesta da mostrare.</p>';
+            return;
+        }
+
+        // Il messaggio è scritto dal cliente: passa da escapeHtml, e
+        // pre-wrap ne conserva gli a capo senza interpretarlo come HTML.
+        container.innerHTML = `
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Cliente</th>
+                        <th>Pacchetto</th>
+                        <th>Messaggio</th>
+                        <th>Arrivata il</th>
+                        <th>Stato</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${richieste.map(r => `
+                        <tr>
+                            <td>#${r.id}</td>
+                            <td>
+                                <strong>${escapeHtml(r.cliente.nome)}</strong><br>
+                                <small style="color:#888">${escapeHtml(r.cliente.email)}</small>
+                                ${r.cliente.discord ? `<br><small style="color:#888">Discord: ${escapeHtml(r.cliente.discord)}</small>` : ''}
+                            </td>
+                            <td>${descriviPacchettoRichiesto(r.tipo)}</td>
+                            <td style="font-size: 0.85rem; white-space: pre-wrap;">${r.messaggio ? escapeHtml(r.messaggio) : '—'}</td>
+                            <td>${r.creata_il}</td>
+                            <td>
+                                ${badgeRichiesta(r.stato)}
+                                ${r.chiusa_il ? `<br><small style="color:#888">il ${r.chiusa_il}</small>` : ''}
+                                ${r.package_id ? `<br><small style="color:#888">pacchetto #${r.package_id}</small>` : ''}
+                                ${r.motivo ? `<br><small style="color:#888; white-space: pre-wrap;">${escapeHtml(r.motivo)}</small>` : ''}
+                            </td>
+                            <td>
+                                ${r.stato === 'in_attesa' ? `
+                                    <button class="action-btn action-confirm"
+                                        data-azione="attiva" data-id="${r.id}">
+                                        ✓ Attiva
+                                    </button>
+                                    <button class="action-btn action-cancel"
+                                        data-azione="rifiuta" data-id="${r.id}">
+                                        ✗ Rifiuta
+                                    </button>
+                                ` : ''}
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+            ${renderPaginazione(dati, 'caricaRichieste')}
+        `;
+        // Delegazione come per prenotazioni e clienti (blocco "AZIONI SU
+        // RIGHE" in cima al file): i bottoni portano solo l'id, e nome del
+        // cliente e tipo si ritrovano qui.
+        richiestePerId = {};
+        richieste.forEach(r => { richiestePerId[r.id] = r; });
+        agganciaDelegato(container, gestisciAzioneRichiesta);
+    } catch (errore) {
+        mostraErrore(container, errore);
+    }
+}
+
+function gestisciAzioneRichiesta(e) {
+    const btn = e.target.closest('button[data-azione]');
+    if (!btn) return;
+    const richiesta = richiestePerId[Number(btn.dataset.id)];
+    if (!richiesta) return;
+    if (btn.dataset.azione === 'attiva') attivaRichiesta(richiesta, btn);
+    else if (btn.dataset.azione === 'rifiuta') rifiutaRichiesta(richiesta, btn);
+}
+
+async function attivaRichiesta(richiesta, btn) {
+    if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi attivare "${nomePacchetto(richiesta.tipo)}" per ${richiesta.cliente.nome}? Il cliente riceverà l'email di attivazione.`)) return;
+    // Bottone spento durante la chiamata: un secondo clic non parte. La
+    // protezione vera sta nel server (un doppio clic darebbe 409), questo
+    // evita solo l'avviso inutile.
+    btn.disabled = true;
+    try {
+        await chiamaApi(`/admin/pacchetti-richieste/${richiesta.id}/attiva`, { method: 'POST' });
+        alert('Pacchetto attivato: il cliente riceve l\'email di attivazione.');
+    } catch (errore) {
+        alert(errore.message);
+    }
+    // Riuscita o no, si ricarica, come in aggiornaStato: un 409 vuol dire
+    // che la lista a schermo era vecchia.
+    caricaRichieste(paginaCorrente.richieste);
+}
+
+async function rifiutaRichiesta(richiesta, btn) {
+    // prompt come per le note: Annulla (null) non fa nulla, un testo vuoto
+    // rifiuta senza motivo. prompt non ha un limite di lunghezza: i 500
+    // caratteri li fa rispettare il server, con un 422 che arriva come avviso.
+    const motivo = prompt(`Rifiutare la richiesta #${richiesta.id} di ${richiesta.cliente.nome}? Il cliente non riceve email.\n\nMotivo (facoltativo, visibile solo nel pannello):`, '');
+    if (motivo === null) return;
+    btn.disabled = true;
+    try {
+        await chiamaApi(`/admin/pacchetti-richieste/${richiesta.id}/rifiuta`, {
+            method: 'POST',
+            body: JSON.stringify({ motivo })
+        });
+    } catch (errore) {
+        alert(errore.message);
+    }
+    caricaRichieste(paginaCorrente.richieste);
 }
 
 // ─── RECENSIONI ──────────────────────────────────────────────

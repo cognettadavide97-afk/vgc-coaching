@@ -23,7 +23,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   22/12): richieste salvate con stato in_attesa/attivata/rifiutata, sezione Richieste con Attiva e Rifiuta (motivo
   facoltativo, nessuna email al cliente), protezione dal doppio clic con UPDATE condizionale; il bottone 🎁 resta e
   rimanda a Richieste se c'è una richiesta in attesa dello stesso tipo. Sotto-pezzi: 82b-1 tabella `package_requests`,
-  oblio e retention (fatto); 82b-2 endpoint admin (fatto); 82b-3 sezione del pannello; 82b-4 il sito salva le richieste
+  oblio e retention (fatto); 82b-2 endpoint admin (fatto); 82b-3 sezione del pannello (fatto); 82b-4 il sito salva le richieste
   (ultimo, così non si accumulano richieste che il pannello non mostra). Poi: 82c stato del pacchetto, annullamento
   con regola per le prenotazioni future, storno negli incassi, scadenza; 82d scheda Pacchetti leggibile e pacchetto visibile in prenotazioni e CSV;
   82e conversione di una prenotazione in sessione del pacchetto e spostamento (79)

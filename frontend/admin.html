@@ -80,6 +80,9 @@
                 <button class="nav-btn" onclick="showSection('disponibilita')">
                     🗓 Disponibilità
                 </button>
+                <button class="nav-btn" onclick="showSection('richieste')">
+                    📨 Richieste
+                </button>
                 <button class="nav-btn" onclick="showSection('pacchetti')">
                     🎁 Pacchetti
                 </button>
@@ -257,11 +260,32 @@
                 </div>
             </section>
 
+            <!-- RICHIESTE DI PACCHETTO (voce 82b) -->
+            <section id="section-richieste" class="admin-section">
+                <div class="section-header">
+                    <h2>Richieste di pacchetto</h2>
+                    <div class="header-actions">
+                        <!-- Si apre sulle richieste da evadere: è il lavoro che resta da fare. -->
+                        <select id="filtro-richieste" onchange="caricaRichieste()">
+                            <option value="in_attesa">In attesa</option>
+                            <option value="attivata">Attivate</option>
+                            <option value="rifiutata">Rifiutate</option>
+                            <option value="">Tutte</option>
+                        </select>
+                    </div>
+                </div>
+                <p style="font-size: 0.85rem; color: #888; margin-top: -0.5rem;">
+                    "Attiva" va usato SOLO dopo aver ricevuto il pagamento: assegna il pacchetto richiesto e manda al cliente l'email di attivazione. "Rifiuta" chiude la richiesta senza avvisare il cliente: se serve, avvisalo tu su Discord. Per un pacchetto diverso da quello richiesto, rifiuta la richiesta e usa il bottone "🎁 Pacchetto" nella scheda Clienti.
+                </p>
+                <!-- Riempito da caricaRichieste in admin.js (GET /admin/pacchetti-richieste) -->
+                <div id="lista-richieste"></div>
+            </section>
+
             <!-- PACCHETTI -->
             <section id="section-pacchetti" class="admin-section">
                 <h2>Pacchetti</h2>
                 <p style="font-size: 0.85rem; color: #888; margin-top: -0.5rem;">
-                    L'assegnazione va fatta SOLO dopo aver ricevuto il pagamento (concordato privatamente, come per le prenotazioni singole). Per assegnarne uno a un cliente, usa il bottone "🎁 Pacchetto" nella scheda Clienti.
+                    L'assegnazione va fatta SOLO dopo aver ricevuto il pagamento (concordato privatamente, come per le prenotazioni singole). Per assegnarne uno a un cliente, attiva la sua richiesta nella scheda Richieste, oppure usa il bottone "🎁 Pacchetto" nella scheda Clienti.
                 </p>
                 <div id="lista-pacchetti"></div>
             </section>
