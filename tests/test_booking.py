@@ -481,6 +481,84 @@ def test_credito_pacchetto_non_si_spende_due_volte(client, db):
     assert db.query(Booking).count() == 0
 
 
+# ─── PACCHETTO ANNULLATO (voce 82c-2) ─────────────────────────
+# Un pacchetto annullato dal coach non si vede e non si spende più, anche
+# da chi aveva la pagina già aperta. Lo stesso messaggio del pacchetto che
+# non esiste (decisione del 22/12): ricaricando, il pacchetto non c'è più.
+
+def _pacchetto(db, utente, **campi):
+    pacchetto = Package(user_id=utente["id"], tipo="intro", sessioni_totali=2, sessioni_usate=0,
+                        durata_sessione_ore=2, prezzo_cents=7000, **campi)
+    db.add(pacchetto)
+    db.commit()
+    db.refresh(pacchetto)
+    return pacchetto
+
+
+def _prenota_col_pacchetto(client, utente, id_pacchetto):
+    return client.post("/bookings/", cookies=studente_cookies(utente["id"], utente["email"]), json={
+        "start_time": iso(INIZIO), "duration_hours": 2,
+        "service_type": "team_building", "package_id": id_pacchetto
+    })
+
+
+def test_un_pacchetto_annullato_non_compare_fra_gli_attivi(client, db):
+    utente = crea_utente(client)
+    valido = _pacchetto(db, utente)
+    _pacchetto(db, utente, annullato_at=datetime(2026, 12, 1, 10, 0), storno_cents=7000)
+
+    attivi = client.get("/users/pacchetti-attivi", cookies=studente_cookies(utente["id"], utente["email"])).json()
+
+    assert [p["id"] for p in attivi] == [valido.id]
+
+
+def test_un_pacchetto_annullato_non_si_spende(client, db):
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO, ore=2)
+    pacchetto = _pacchetto(db, utente, annullato_at=datetime(2026, 12, 1, 10, 0), storno_cents=0)
+
+    res = _prenota_col_pacchetto(client, utente, pacchetto.id)
+
+    assert res.status_code == 404
+    assert res.json()["detail"] == "pacchetto_non_trovato"
+    assert db.query(Booking).count() == 0
+    db.refresh(pacchetto)
+    assert pacchetto.sessioni_usate == 0
+
+
+def test_un_annullamento_durante_la_prenotazione_la_ferma(client, db):
+    # Fra il controllo iniziale e lo scalo del credito c'è la domanda a
+    # Google sull'ora: se il coach annulla proprio allora, il controllo non
+    # se ne accorge. Come in test_credito_pacchetto_non_si_spende_due_volte,
+    # l'"intruso" scatta subito prima dell'UPDATE e annulla il pacchetto:
+    # l'UPDATE condizionale non deve trovarlo. Il messaggio è quello del
+    # pacchetto esaurito: lo scalo non distingue i due casi.
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO, ore=2)
+    id_pacchetto = _pacchetto(db, utente).id
+    scattato = []
+
+    def intruso(conn, cursor, statement, parameters, context, executemany):
+        if not scattato and statement.lstrip().upper().startswith("UPDATE PACKAGES"):
+            scattato.append(True)
+            altro = conn.connection.cursor()
+            altro.execute("UPDATE packages SET annullato_at = '2026-12-01 10:00:00', storno_cents = 0 WHERE id = ?",
+                          (id_pacchetto,))
+            altro.close()
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
+    try:
+        res = _prenota_col_pacchetto(client, utente, id_pacchetto)
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", intruso)
+
+    assert scattato, "l'intruso non è scattato: il test non prova nulla"
+    assert res.status_code == 400, res.text
+    assert res.json()["detail"] == "pacchetto_esaurito"
+    assert db.query(Booking).count() == 0
+    assert db.get(Package, id_pacchetto).sessioni_usate == 0
+
+
 def test_redenzione_pacchetto_di_un_altro_utente_viene_rifiutata(client, db):
     # Il vero scenario di furto: un attaccante loggato con IL PROPRIO
     # account Discord (token valido, ma per un altro utente) prova a usare

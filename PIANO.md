@@ -31,7 +31,9 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   con una barra negativa); Annulla rifiutato con 409 e il numero delle prenotazioni future finché ce ne sono (si
   cancellano dal pannello); nessuna email al cliente; la richiesta collegata resta "attivata". Sotto-pezzi: 82c-1
   colonne (fatto); 82c-2 un pacchetto annullato non si vede e non si spende (anche nell'UPDATE condizionale della
-  riserva); 82c-3 POST Annulla con UPDATE condizionale su `annullato_at` vuoto; 82c-4 storno negli incassi; 82c-5
+  riserva) (fatto); 82c-3 POST Annulla con UPDATE condizionale su `annullato_at` vuoto, e il conteggio delle
+  prenotazioni future DOPO il lock della riga del pacchetto (una lettura prima dell'UPDATE, su REPEATABLE READ, non
+  vedrebbe una prenotazione salvata nel frattempo: revisione dell'82c-2); 82c-4 storno negli incassi; 82c-5
   bottone Annulla nella scheda Pacchetti, con il nome del cliente. Poi: 82d scheda Pacchetti leggibile e pacchetto
   visibile in prenotazioni e CSV; 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
   82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24

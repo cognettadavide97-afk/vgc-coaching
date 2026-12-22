@@ -78,10 +78,15 @@ def create_booking(
     # La proprietà si confronta con l'id preso dal token: un id scritto nel
     # corpo lo sceglierebbe il chiamante, e basterebbe mandare insieme l'id
     # del pacchetto e quello del suo proprietario.
+    #
+    # Un pacchetto annullato dal coach (voce 82c) vale come inesistente: lo
+    # usa solo chi aveva la pagina aperta da prima, e ricaricando non lo
+    # vede più. Stesso messaggio per decisione del 22/12, senza un testo
+    # nuovo: dell'annullamento il coach avvisa il cliente in privato.
     package = None
     if booking.package_id is not None:
         package = db.query(Package).filter(Package.id == booking.package_id).first()
-        if not package or package.user_id != studente.id:
+        if not package or package.user_id != studente.id or package.annullato_at is not None:
             raise HTTPException(status_code=404, detail="pacchetto_non_trovato")
         if package.sessioni_usate >= package.sessioni_totali:
             raise HTTPException(status_code=400, detail="pacchetto_esaurito")
@@ -131,10 +136,22 @@ def create_booking(
     # Google Calendar, che si chiama solo a prenotazione salvata: un rifiuto
     # a evento già creato lascerebbe un appuntamento fantasma, che il
     # rollback non cancella perché sta fuori dal database.
+    #
+    # Anche "non annullato" sta dentro la scrittura (voce 82c-2): fra il
+    # controllo più sopra e qui c'è la domanda a Google, che dura secondi, e
+    # un annullamento del coach in quell'intervallo il controllo non lo
+    # vede. Su MySQL l'UPDATE legge l'ultimo dato salvato, non la fotografia
+    # della prima lettura. Il rifiuto dice "esaurito" anche per l'annullato:
+    # distinguerli chiederebbe un'altra lettura con lock, per un caso raro
+    # che si chiarisce ricaricando la pagina.
     if package:
         esito_pacchetto = db.execute(
             update(Package)
-            .where(Package.id == package.id, Package.sessioni_usate < Package.sessioni_totali)
+            .where(
+                Package.id == package.id,
+                Package.sessioni_usate < Package.sessioni_totali,
+                Package.annullato_at.is_(None)
+            )
             .values(sessioni_usate=Package.sessioni_usate + 1)
         )
         if esito_pacchetto.rowcount == 0:

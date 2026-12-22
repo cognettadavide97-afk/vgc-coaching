@@ -126,11 +126,14 @@ def get_pacchetti_attivi(studente: User = Depends(get_studente), db: Session = D
 
     L'identità viene dal token verificato, mai da un parametro della
     richiesta: accettare un'email dalla query string permetterebbe a
-    chiunque la conosca di leggere i crediti altrui.
+    chiunque la conosca di leggere i crediti altrui. Un pacchetto annullato
+    dal coach (voce 82c) non c'è: il sito propone solo quelli di questa
+    lista, e create_booking rifiuta comunque gli annullati.
     """
     pacchetti = db.query(Package).filter(
         Package.user_id == studente.id,
-        Package.sessioni_usate < Package.sessioni_totali
+        Package.sessioni_usate < Package.sessioni_totali,
+        Package.annullato_at.is_(None)
     ).all()
 
     return [
