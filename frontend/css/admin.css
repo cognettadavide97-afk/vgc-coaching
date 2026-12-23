@@ -305,6 +305,10 @@ nav { flex: 1; padding: 1rem 0; }
 .badge-cancelled { background: #f8d7da; color: #721c24; }
 .badge-no-show { background: #e2e3e5; color: #383d41; }
 
+/* Un pacchetto annullato resta nella scheda Pacchetti come storico (voce
+   82c-5): sbiadito, si distingue a colpo d'occhio da quelli validi. */
+.riga-annullata { opacity: 0.6; }
+
 /* AZIONI TABELLA */
 .action-btn {
     padding: 0.3rem 0.75rem;

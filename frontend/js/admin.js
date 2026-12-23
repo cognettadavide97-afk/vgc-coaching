@@ -43,6 +43,7 @@ const paginaCorrente = { prenotazioni: 1, clienti: 1, richieste: 1 };
 let clientiPerId = {};
 let prenotazioniPerId = {};
 let richiestePerId = {};
+let pacchettiPerId = {};
 
 function agganciaDelegato(container, gestore) {
     // Aggancia il gestore UNA VOLTA SOLA per contenitore: il listener sta
@@ -829,33 +830,164 @@ async function caricaPacchetti() {
             return;
         }
 
+        // Voce 82c-5: il cliente col nome e non con "#12", lo stato del
+        // pacchetto e il bottone Annulla. Nome ed email passano da escapeHtml
+        // come in Richieste; un pacchetto annullato resta in lista, in grigio,
+        // con data e rimborso, e senza bottone.
         container.innerHTML = `
             <table class="admin-table">
                 <thead>
                     <tr>
-                        <th>ID Cliente</th>
+                        <th>Cliente</th>
                         <th>Tipo</th>
                         <th>Sessioni</th>
                         <th>Prezzo</th>
                         <th>Assegnato il</th>
+                        <th>Stato</th>
+                        <th>Azioni</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${pacchetti.map(p => `
-                        <tr>
-                            <td>#${p.user_id}</td>
+                        <tr${p.annullato_at ? ' class="riga-annullata"' : ''}>
+                            <td>
+                                <strong>${escapeHtml(p.user.nome)}</strong><br>
+                                <small style="color:#888">${escapeHtml(p.user.email)}</small>
+                            </td>
                             <td>${escapeHtml(nomePacchetto(p.tipo))}</td>
                             <td>${p.sessioni_usate}/${p.sessioni_totali}</td>
                             <td>€${(p.prezzo_cents / 100).toFixed(2)}</td>
                             <td>${p.created_at}</td>
+                            <td>${badgePacchetto(p)}</td>
+                            <td>
+                                ${p.annullato_at ? '' : `
+                                    <button class="action-btn action-cancel"
+                                        data-azione="annulla" data-id="${p.id}">
+                                        ✗ Annulla
+                                    </button>
+                                `}
+                            </td>
                         </tr>
                     `).join('')}
                 </tbody>
             </table>
         `;
+        // Delegazione come per Richieste (blocco "AZIONI SU RIGHE" in cima al
+        // file): il bottone porta solo l'id, il resto si ritrova qui.
+        pacchettiPerId = {};
+        pacchetti.forEach(p => { pacchettiPerId[p.id] = p; });
+        agganciaDelegato(container, gestisciAzionePacchetto);
     } catch (errore) {
         mostraErrore(container, errore);
     }
+}
+
+// "Esaurito" si ricava dai contatori, come nel server (models/package.py):
+// nessuna colonna stato.
+function badgePacchetto(p) {
+    if (p.annullato_at) {
+        return `<span class="badge badge-cancelled">Annullato</span>
+            <br><small style="color:#888">il ${p.annullato_at}</small>
+            <br><small style="color:#888">rimborso €${(p.storno_cents / 100).toFixed(2)}</small>`;
+    }
+    if (p.sessioni_usate >= p.sessioni_totali) return '<span class="badge badge-no-show">Esaurito</span>';
+    return '<span class="badge badge-confirmed">Attivo</span>';
+}
+
+function gestisciAzionePacchetto(e) {
+    const btn = e.target.closest('button[data-azione]');
+    if (!btn) return;
+    const pacchetto = pacchettiPerId[Number(btn.dataset.id)];
+    if (!pacchetto) return;
+    if (btn.dataset.azione === 'annulla') apriAnnullaPacchetto(pacchetto);
+}
+
+// ─── ANNULLA DEL PACCHETTO (voce 82c-5) ──────────────────────
+// Il server (POST /admin/pacchetti/{id}/annulla, 82c-3) rifiuta un rimborso
+// fuori da 0..prezzo, un pacchetto già annullato e uno con prenotazioni
+// future, e risponde con una frase: qui la si mostra così com'è.
+function apriAnnullaPacchetto(p) {
+    let overlay = document.getElementById('annulla-modal-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'annulla-modal-overlay';
+        overlay.className = 'modal-overlay';
+        document.body.appendChild(overlay);
+    }
+
+    // La proposta è la quota delle sessioni non usate (decisione 2): il
+    // coach la corregge se ha concordato altro. Math.round porta a
+    // centesimi interi, gli unici che il server accetta.
+    const nonUsate = Math.max(p.sessioni_totali - p.sessioni_usate, 0);
+    const proposta = p.sessioni_totali > 0 ? Math.round(p.prezzo_cents * nonUsate / p.sessioni_totali) : 0;
+
+    // Tutti i valori nell'HTML sono numeri del server, tranne nome e tipo,
+    // che passano da escapeHtml.
+    overlay.innerHTML = `
+        <div class="modal-card">
+            <h3>✗ Annulla pacchetto — ${escapeHtml(p.user.nome)}</h3>
+            <p style="font-size: 0.9rem; margin-bottom: 0.75rem;">
+                ${escapeHtml(nomePacchetto(p.tipo))} — ${p.sessioni_usate}/${p.sessioni_totali} sessioni usate — pagato €${(p.prezzo_cents / 100).toFixed(2)}
+            </p>
+            <label for="annulla-storno" style="font-size: 0.9rem; font-weight: 600;">Rimborso (€)</label>
+            <input type="number" id="annulla-storno" min="0" max="${p.prezzo_cents / 100}" step="0.01"
+                value="${(proposta / 100).toFixed(2)}"
+                style="padding: 0.5rem; border: 1.5px solid #ddd; border-radius: 8px; margin: 0.25rem 0 0.25rem;">
+            <small style="color:#888; margin-bottom: 0.75rem;">
+                Proposta: quota delle sessioni non usate (${nonUsate} di ${p.sessioni_totali}). Da 0 al prezzo pagato.
+            </small>
+            <p style="font-size: 0.85rem; color: #888; margin-bottom: 1rem;">
+                L'annullamento non si può disfare: il pacchetto non si spende più, il cliente non riceve email, e il rimborso esce dagli incassi con la data di oggi.
+            </p>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="chiudiAnnullaPacchetto()">Chiudi</button>
+                <button class="btn-primary" id="annulla-conferma">Conferma annullamento</button>
+            </div>
+        </div>
+    `;
+    // Il pacchetto arriva alla conferma via JavaScript, non da un attributo
+    // HTML: come in apriAssegnaPacchetto.
+    const conferma = overlay.querySelector('#annulla-conferma');
+    conferma.addEventListener('click', () => confermaAnnullaPacchetto(p, conferma));
+    overlay.style.display = 'flex';
+}
+
+async function confermaAnnullaPacchetto(p, btn) {
+    const euro = document.getElementById('annulla-storno').valueAsNumber;
+    // valueAsNumber è NaN se il campo è vuoto o non è un numero.
+    const centesimi = Math.round(euro * 100);
+    if (!Number.isFinite(euro) || centesimi < 0 || centesimi > p.prezzo_cents) {
+        alert(`Il rimborso va da 0 a €${(p.prezzo_cents / 100).toFixed(2)}.`);
+        return;
+    }
+    // Bottone spento durante la chiamata, come in attivaRichiesta: la
+    // protezione vera dal doppio clic sta nel server (un solo storno).
+    btn.disabled = true;
+    try {
+        await chiamaApi(`/admin/pacchetti/${p.id}/annulla`, {
+            method: 'POST',
+            body: JSON.stringify({ storno_cents: centesimi })
+        });
+    } catch (errore) {
+        alert(errore.message);
+        // Un 409 non si risolve dal modale: "già annullato" vuol dire che la
+        // lista era vecchia (un'altra scheda), e le prenotazioni future si
+        // cancellano dalla sezione Prenotazioni. Il modale si chiude e resta
+        // la lista aggiornata. Per gli altri errori (rimborso rifiutato,
+        // connessione) resta aperto, per correggere e riprovare.
+        if (errore.status === 409) chiudiAnnullaPacchetto();
+        else btn.disabled = false;
+        caricaPacchetti();
+        return;
+    }
+    chiudiAnnullaPacchetto();
+    alert('Pacchetto annullato.');
+    caricaPacchetti();
+}
+
+function chiudiAnnullaPacchetto() {
+    const overlay = document.getElementById('annulla-modal-overlay');
+    if (overlay) overlay.style.display = 'none';
 }
 
 // ─── RICHIESTE DI PACCHETTO (voce 82b) ───────────────────────

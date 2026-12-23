@@ -1038,3 +1038,42 @@ def test_la_lista_pacchetti_mostra_l_annullamento(client, db):
     assert pacchetti[valido.id]["storno_cents"] is None
     assert pacchetti[annullato.id]["annullato_at"] is not None
     assert pacchetti[annullato.id]["storno_cents"] == 1200
+
+
+# ─── SCHEDA PACCHETTI CON IL CLIENTE (voce 82c-5) ─────────────
+# L'Annulla è un'azione sui soldi: il pannello deve dire di chi è il
+# pacchetto, non solo "#12".
+
+def test_la_lista_pacchetti_dice_di_chi_e_il_pacchetto(client, db):
+    utente = crea_utente(client, nome="Mario Rossi", email="mario@example.com")
+    _pacchetto_da_annullare(db, utente["id"])
+
+    pacchetto = client.get("/admin/pacchetti", headers=admin_headers()).json()[0]
+
+    assert pacchetto["user"] == {"id": utente["id"], "nome": "Mario Rossi", "email": "mario@example.com"}
+
+
+def test_la_lista_pacchetti_legge_i_clienti_in_una_sola_query(client, db):
+    # Con il cliente letto pigramente, riga per riga, venti pacchetti
+    # farebbero ventuno query: joinedload li prende tutti con un JOIN.
+    from sqlalchemy import event
+    from conftest import TEST_ENGINE
+    for n in range(3):
+        utente = crea_utente(client, nome=f"Cliente {n}", email=f"cliente{n}@example.com")
+        _pacchetto_da_annullare(db, utente["id"])
+    db.expire_all()
+    select = []
+
+    def conta(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            select.append(statement)
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", conta)
+    try:
+        res = client.get("/admin/pacchetti", headers=admin_headers())
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", conta)
+
+    assert res.status_code == 200
+    assert {p["user"]["nome"] for p in res.json()} == {"Cliente 0", "Cliente 1", "Cliente 2"}
+    assert len(select) == 1, select

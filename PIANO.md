@@ -9,9 +9,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   completa del 18/12 nel commit che annota questa voce). Tre cose che dovrebbero essere legate sono separate: la
   richiesta (salvata dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
   alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
-  `discord_auth.py:164`). Difetti alti: pacchetto non annullabile né stornabile (solo GET e POST,
-  `admin/packages.py:20,28`; FK senza ondelete, `models/booking.py:62`) e regola mancante per le sue prenotazioni
-  future; email del cliente non correggibile (caso 550 del 18/12); sessione a prezzo
+  `discord_auth.py:164`). Difetti alti: email del cliente non correggibile (caso 550 del 18/12); sessione a prezzo
   pieno non convertibile in sessione del pacchetto, che altrimenti conta due volte negli incassi
   (`incasso_service.py:45-49`). Medi: incasso alla data di assegnazione; nessuna scadenza, la retention perde i crediti
   residui (`retention_service.py:48-60`); assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
@@ -24,18 +22,13 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   in_attesa/attivata/rifiutata, sezione Richieste con Attiva e Rifiuta (motivo facoltativo, nessuna email al
   cliente), protezione dal doppio clic con UPDATE condizionale, 409 tradotto sul doppione in attesa, il bottone 🎁
   rimanda a Richieste se c'è una richiesta in attesa dello stesso pacchetto (eae4cca, 1d5ee5d, ffba7f4, 82b-4). Le
-  richieste arrivate prima dell'82b-4 non sono in tabella: si assegnano col 🎁. In corso, 82c annullamento del
-  pacchetto (decisioni del 22/12): annullato = data `annullato_at`, nessuna colonna stato ("esaurito" resta
-  calcolato); rimborso scritto dal coach fra 0 e il prezzo, con la quota proporzionale proposta (`storno_cents`);
-  negli incassi movimento negativo alla data dell'annullamento, mesi passati invariati (controllare il grafico mensile
-  con una barra negativa); Annulla rifiutato con 409 e il numero delle prenotazioni future finché ce ne sono (si
-  cancellano dal pannello); nessuna email al cliente; la richiesta collegata resta "attivata". Sotto-pezzi: 82c-1
-  colonne (fatto); 82c-2 un pacchetto annullato non si vede e non si spende (anche nell'UPDATE condizionale della
-  riserva) (fatto); 82c-3 POST /admin/pacchetti/{id}/annulla, con il 409 che elenca data e ora delle prenotazioni
-  future (decisione del 22/12) e PackageResponse già esteso con annullato_at e storno_cents (fatto); 82c-4 storno
-  negli incassi come movimento negativo in `movimenti_incasso`, barra negativa grigia nel grafico mensile (fatto); 82c-5 bottone Annulla nella scheda Pacchetti, con il nome del
-  cliente (solo frontend). Poi: 82d scheda Pacchetti leggibile e pacchetto
-  visibile in prenotazioni e CSV; 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
+  richieste arrivate prima dell'82b-4 non sono in tabella: si assegnano col 🎁. Fatto il 22-23/12: 82c, annullamento del
+  pacchetto dal pannello (scheda Pacchetti → ✗ Annulla, con nome del cliente e stato): data `annullato_at`, nessuna
+  colonna stato; rimborso scritto dal coach fra 0 e il prezzo, proposta la quota delle sessioni non usate
+  (`storno_cents`); negli incassi movimento negativo alla data dell'annullamento, mesi passati invariati; rifiutato con
+  409 che elenca le prenotazioni future; nessuna email al cliente; la richiesta collegata resta "attivata" (300a8f7,
+  f874dd0, b803945, 4c50d66, 82c-5). Poi: 82d pacchetto visibile in prenotazioni e CSV (nome del
+  cliente e stato nella scheda Pacchetti fatti nell'82c-5); 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
   82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
   mesi, da decidere insieme con una regola commerciale (sito ed email oggi non parlano di scadenze; rischio concreto
   dal 2028 circa)
@@ -80,6 +73,12 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
 
 Dopo le voci, rinviato il 18/12: restyling grafico a pezzi (colori in variabili CSS, pagine pubbliche, recensione.html,
 pannello), con la direzione grafica decisa dall'utente.
+
+Nota (23/12, solo da sapere, non da correggere): fra le 23:00 e mezzanotte ora di Roma due test della dashboard
+(`test_la_dashboard_riassume_prenotazioni_incassi_e_voti`, `test_la_dashboard_mostra_le_ore_calcolate` in
+`tests/test_percorsi_critici_uscita.py`) falliscono, perché `apri_ore` crea una regola 23:00-00:00 e "fino a
+mezzanotte" vale come un'ora che finisce prima di cominciare. In quella fascia anche la CI fallisce e Railway non
+pubblica: un push la sera si fa dopo mezzanotte, o si rilancia la CI dopo.
 
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
 Accorpati: 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.

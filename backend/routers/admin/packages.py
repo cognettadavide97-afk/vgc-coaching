@@ -18,7 +18,7 @@ from backend.models.users import User
 from backend.models.package import Package
 from backend.models.package_request import PackageRequest
 from backend.models.booking import Booking
-from backend.schemas.package import PackageCreate, PackageResponse, AnnullamentoPacchetto
+from backend.schemas.package import PackageCreate, PackageResponse, PackageListItem, AnnullamentoPacchetto
 from backend.schemas.pacchetto_richiesta import RifiutoRichiesta
 from backend.routers.admin import get_admin
 from backend.services.listino_service import CATALOGO_PACCHETTI
@@ -88,13 +88,17 @@ def _avvisa_attivazione(utente: User, pacchetto: Package):
 # Il pagamento avviene fuori dall'applicazione: il pacchetto va assegnato
 # solo dopo averlo incassato. Da quel momento il cliente lo vede fra i
 # propri pacchetti attivi e può spenderne le sessioni.
-@router.get("/pacchetti", response_model=List[PackageResponse])
+@router.get("/pacchetti", response_model=List[PackageListItem])
 def lista_pacchetti(
     admin: str = Depends(get_admin),
     db: Session = Depends(get_db)
 ):
-    """Tutti i pacchetti assegnati, più recenti prima."""
-    return db.query(Package).order_by(Package.created_at.desc()).all()
+    """Tutti i pacchetti assegnati, più recenti prima, con il loro cliente."""
+    # joinedload: il cliente arriva nella stessa query, con un JOIN. Letto
+    # pigramente da Pydantic, ogni riga farebbe una query in più. A parità
+    # di secondo (DATETIME di MySQL non ha frazioni) decide l'id.
+    return db.query(Package).options(joinedload(Package.user)) \
+        .order_by(Package.created_at.desc(), Package.id.desc()).all()
 
 @router.post("/pacchetti", response_model=PackageResponse)
 def crea_pacchetto(

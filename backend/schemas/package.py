@@ -48,6 +48,27 @@ class PackageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ClienteDelPacchetto(BaseModel):
+    """Il cliente di un pacchetto, per la scheda Pacchetti del pannello."""
+    id: int
+    nome: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PackageListItem(PackageResponse):
+    """Una riga di GET /admin/pacchetti: il pacchetto con il suo cliente.
+
+    Voce 82c-5: l'Annulla è un'azione sui soldi, e con il solo "#12" il
+    coach poteva annullare il pacchetto della persona sbagliata. Si chiama
+    `user` come la relationship di models/package.py, da cui Pydantic la
+    legge (from_attributes). Solo nella lista: le altre risposte con un
+    pacchetto restano senza, e non rileggono il cliente.
+    """
+    user: ClienteDelPacchetto
+
+
 class AnnullamentoPacchetto(BaseModel):
     """Corpo di POST /admin/pacchetti/{id}/annulla (voce 82c-3).
 
