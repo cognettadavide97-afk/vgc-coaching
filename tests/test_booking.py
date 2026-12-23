@@ -6,6 +6,7 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy import event
 
 import backend.routers.booking as booking_router
@@ -780,6 +781,115 @@ def test_no_show_consuma_il_credito_anche_se_poi_cancellato(client, db):
     assert pacchetto.sessioni_usate == 1
 
     assert client.patch(url, headers=admin_headers(), json={"nuovo_stato": "cancelled"}).status_code == 200
+    db.refresh(pacchetto)
+    assert pacchetto.sessioni_usate == 1
+
+
+def _cancella_dal_cliente(client, prenotazione_id, utente):
+    return client.patch(f"/bookings/{prenotazione_id}/cancella",
+                        cookies=studente_cookies(utente["id"], utente["email"]))
+
+
+def _cancella_dal_pannello(client, prenotazione_id, utente):
+    return client.patch(f"/admin/prenotazioni/{prenotazione_id}/stato",
+                        headers=admin_headers(), json={"nuovo_stato": "cancelled"})
+
+
+@pytest.mark.parametrize("cancella", [_cancella_dal_cliente, _cancella_dal_pannello])
+def test_la_cancellazione_restituisce_il_credito_di_una_sessione_convertita_nel_frattempo(client, db, cancella):
+    """Voce 82e-1. La cancellazione legge la prenotazione all'inizio, poi
+    parla con Google (secondi), poi decide se il credito torna. Se in quei
+    secondi il coach converte la sessione in una del pacchetto, la prima
+    lettura dice ancora "prezzo pieno". L'"intruso" fa la conversione (+1 al
+    pacchetto, pacchetto agganciato, prezzo zero) subito prima della DELETE
+    delle ore, cioè dopo la prima lettura: il credito deve tornare lo
+    stesso, altrimenti il cliente perde una sessione. Su SQLite c'è una sola
+    connessione, quindi il test prova che si rilegge, non il lock della
+    rilettura: quello si prova sul MySQL locale, e il test successivo
+    controlla che la rilettura lo chieda."""
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+    prenotazione = prenota(client, utente, INIZIO)
+    assert prenotazione.status_code == 200, prenotazione.text
+    prenotazione_id = prenotazione.json()["id"]
+    pacchetto = Package(user_id=utente["id"], tipo="intro", sessioni_totali=2, sessioni_usate=0,
+                        durata_sessione_ore=1, prezzo_cents=7000)
+    db.add(pacchetto)
+    db.commit()
+    # L'id si salva prima: dentro l'intruso, leggere pacchetto.id (scaduto
+    # dopo il commit) farebbe partire un'altra query a metà della richiesta.
+    pacchetto_id = pacchetto.id
+    scattato = []
+
+    def intruso(conn, cursor, statement, parameters, context, executemany):
+        if not scattato and statement.lstrip().upper().startswith("DELETE FROM ORE_PRENOTATE"):
+            scattato.append(True)
+            altro = conn.connection.cursor()
+            altro.execute("UPDATE packages SET sessioni_usate = sessioni_usate + 1 WHERE id = ?", (pacchetto_id,))
+            altro.execute("UPDATE bookings SET package_id = ?, price_cents = 0 WHERE id = ?",
+                          (pacchetto_id, prenotazione_id))
+            altro.close()
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
+    try:
+        res = cancella(client, prenotazione_id, utente)
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", intruso)
+
+    assert scattato, "l'intruso non è scattato: il test non prova nulla"
+    assert res.status_code == 200, res.text
+    db.expire_all()
+    cancellata = db.get(Booking, prenotazione_id)
+    assert (cancellata.status, cancellata.package_id) == ("cancelled", pacchetto_id)
+    assert db.get(Package, pacchetto_id).sessioni_usate == 0
+
+
+def test_la_rilettura_del_pacchetto_chiede_un_lock_esclusivo(client, db):
+    """Voce 82e-1. SQLite toglie il FOR UPDATE, quindi il test sopra passa
+    anche con una SELECT normale, che su MySQL rivede la fotografia della
+    prima lettura e perde il credito; e con read=True (FOR SHARE) la
+    scrittura dello stato al commit va in deadlock con una conversione in
+    coda. Qui la rilettura vera si compila con il dialetto di MySQL."""
+    from sqlalchemy.dialects import mysql
+    from sqlalchemy.orm import Session
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+    prenotazione = prenota(client, utente, INIZIO)
+    assert prenotazione.status_code == 200, prenotazione.text
+    riletture = []
+
+    def registra(stato):
+        if stato.is_select:
+            sql = str(stato.statement.compile(dialect=mysql.dialect()))
+            if sql.startswith("SELECT bookings.package_id"):
+                riletture.append(sql)
+
+    event.listen(Session, "do_orm_execute", registra)
+    try:
+        res = _cancella_dal_cliente(client, prenotazione.json()["id"], utente)
+    finally:
+        event.remove(Session, "do_orm_execute", registra)
+
+    assert res.status_code == 200, res.text
+    assert len(riletture) == 1, riletture
+    assert riletture[0].rstrip().endswith("FOR UPDATE"), riletture[0]
+
+
+def test_cancellare_una_sessione_a_prezzo_pieno_non_tocca_i_pacchetti(client, db):
+    """Voce 82e-1, l'altra metà: la rilettura trova ancora "nessun
+    pacchetto" e il credito di un pacchetto dello stesso cliente resta com'è."""
+    utente = crea_utente(client)
+    apri_ore(db, INIZIO)
+    prenotazione = prenota(client, utente, INIZIO)
+    assert prenotazione.status_code == 200, prenotazione.text
+    pacchetto = Package(user_id=utente["id"], tipo="intro", sessioni_totali=2, sessioni_usate=1,
+                        durata_sessione_ore=1, prezzo_cents=7000)
+    db.add(pacchetto)
+    db.commit()
+
+    res = _cancella_dal_cliente(client, prenotazione.json()["id"], utente)
+
+    assert res.status_code == 200, res.text
     db.refresh(pacchetto)
     assert pacchetto.sessioni_usate == 1
 

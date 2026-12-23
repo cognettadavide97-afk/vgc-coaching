@@ -51,9 +51,59 @@ def restituisci_credito_pacchetto(prenotazione: Booking, db: Session):
     cancelled. Così resta vera la regola sessioni_usate = prenotazioni del
     pacchetto confermate o no-show. Come libera_slot_prenotazione, non
     esegue il commit.
+
+    Se la prenotazione risulta a prezzo pieno la rilegge con un lock
+    esclusivo, che resta fino al commit del chiamante: va chiamata dopo
+    libera_slot_prenotazione (cioè dopo Google) e subito prima del commit,
+    come fanno le due cancellazioni. Chiamata prima, il lock resterebbe
+    aperto per tutta l'attesa di Google (voci 11-12).
     """
-    if prenotazione.package_id is None:
-        return
+    package_id = prenotazione.package_id
+    if package_id is None:
+        # Voce 82e-1. Il chiamante ha letto la prenotazione all'inizio della
+        # richiesta, prima di parlare con Google (secondi), e in quei secondi
+        # il coach può averla convertita in una sessione di un pacchetto
+        # (82e). Fidarsi della prima lettura lascerebbe speso il credito di
+        # una prenotazione cancellata: il cliente perderebbe una sessione e
+        # nessuno se ne accorgerebbe. Si rilegge con un lock: su MySQL
+        # (REPEATABLE READ) una SELECT normale rivedrebbe la fotografia della
+        # prima lettura, cioè ancora nessun pacchetto, mentre la lettura con
+        # lock vede l'ultimo dato salvato (la stessa lezione dell'Annulla,
+        # 82c-3). Con una conversione in corso i casi sono due:
+        # - ha già agganciato il pacchetto alla prenotazione: la rilettura
+        #   aspetta il suo commit e lo vede;
+        # - non l'ha ancora agganciato: la rilettura trova ancora nessun
+        #   pacchetto e prende il lock, ed è la conversione ad aspettare.
+        #   Dopo questo commit non deve più trovare la prenotazione
+        #   confermata: per questo il suo UPDATE contiene status='confirmed' e
+        #   package_id vuoto, e con 0 righe annulla anche il suo +1 al
+        #   pacchetto (patto con la conversione, scritto anche lì).
+        #
+        # Lock esclusivo (FOR UPDATE), non condiviso (read=True, FOR SHARE):
+        # al commit il chiamante scrive questa stessa riga (stato cancelled).
+        # Con un lock condiviso e una conversione in coda sulla riga, quella
+        # scrittura dovrebbe passare da condiviso a esclusivo dietro la
+        # conversione che aspetta proprio lei: MySQL lo riconosce come
+        # deadlock e ne annulla una con l'errore 1213.
+        #
+        # Solo qui e non sempre: un pacchetto non si stacca mai da una
+        # prenotazione (non c'è la conversione inversa), quindi un package_id
+        # già letto resta vero; e per le prenotazioni già del pacchetto un
+        # lock sulla prenotazione prima di quello sul pacchetto si
+        # incrocerebbe con l'Annulla, che li prende in ordine inverso. Quando
+        # la rilettura trova un pacchetto, qui l'ordine è proprio quello:
+        # l'incrocio resta possibile solo se il coach annulla quel pacchetto
+        # negli stessi millisecondi in cui il cliente cancella una sessione
+        # appena convertita. MySQL annulla allora una delle due per intero
+        # (1213, un 500, nessun credito toccato; se a perdere è la
+        # cancellazione, l'evento su Google è già stato tolto). Troppo raro
+        # per complicare l'ordine dei lock: il pacchetto si conosce solo
+        # dopo la rilettura.
+        package_id = db.query(Booking.package_id).filter(
+            Booking.id == prenotazione.id
+        ).with_for_update().scalar()
+        if package_id is None:
+            return
 
     # "-1 sul valore vero" in un solo UPDATE, non lettura e poi scrittura:
     # una prenotazione concorrente sullo stesso pacchetto potrebbe aver appena
@@ -62,6 +112,6 @@ def restituisci_credito_pacchetto(prenotazione: Booking, db: Session):
     # una sessione.
     db.execute(
         update(Package)
-        .where(Package.id == prenotazione.package_id, Package.sessioni_usate > 0)
+        .where(Package.id == package_id, Package.sessioni_usate > 0)
         .values(sessioni_usate=Package.sessioni_usate - 1)
     )

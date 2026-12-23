@@ -44,6 +44,12 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   da un altro cliente si avrebbero due prenotazioni alla stessa ora (B3, intervento 3; motivo aggiornato nel 4.6c).
 - `services/booking_service.py` — l'id evento si azzera **solo** se Google conferma la cancellazione;
   le ore si liberano comunque (R5, intervento 7).
+- `services/booking_service.py` — `restituisci_credito_pacchetto`: quando la prenotazione letta dal chiamante è a
+  prezzo pieno, rilegge `package_id` con `with_for_update()` esclusivo, chiamata dopo `libera_slot_prenotazione` e
+  subito prima del commit. Con una SELECT normale (la fotografia di REPEATABLE READ) una conversione del coach
+  arrivata durante la cancellazione lascia speso il credito; con `read=True` la scrittura dello stato al commit va in
+  deadlock (1213) con una conversione in coda; chiamata prima di Google, il lock resta aperto per tutta l'attesa
+  (82e-1, provato sul MySQL locale).
 - `services/google_oauth_service.py` — chiave di cache `(refresh_token, client_id)` e `raise` sul
   token vuoto: separano Gmail da Drive (R17, intervento 6).
 - `routers/booking.py:261-301` — l'evento Google Calendar si crea **dopo** il commit e le notifiche: dentro la
