@@ -11,7 +11,7 @@
 #   - GET /users/ (voce 31): l'elenco completo dei clienti, solo admin dal
 #     2026-08-08, doppione di GET /admin/clienti che è quello che il pannello
 #     chiama davvero;
-#   - lo scope di Google Calendar (voce 35): il sito crea, legge ed elimina
+#   - lo scope di Google Calendar (voce 35): il sito crea, legge, sposta ed elimina
 #     eventi, e chiede il permesso sugli eventi, non su tutto il calendario.
 
 import pytest

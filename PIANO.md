@@ -51,8 +51,11 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   avviso Discord se non riesce. Quattro pezzi: 79a fatto il 23/12, le ore libere per lo spostamento
   (`GET /admin/prenotazioni/{id}/orari-liberi`); 79b fatto il 23/12, il server sposta
   (`POST /admin/prenotazioni/{id}/sposta`: prima le ore vecchie, poi la prenotazione, poi le ore nuove, come le
-  cancellazioni), ancora senza evento Google né email, e nessuno lo chiama fino al 79d; poi 79c email e Google (con la
-  riga della procedura di ripristino per spostamenti e conversioni dopo il backup), 79d il pannello
+  cancellazioni), e nessuno lo chiama fino al 79d; 79c fatto il 23/12, dopo il salvataggio l'email al cliente e la
+  patch dello stesso evento Google, con avviso Discord e frase nella risposta se l'evento non si sposta o non c'è
+  (niente email né avviso se intanto la prenotazione è stata cancellata), e la procedura di ripristino che ricopia dal
+  database di prima spostamenti, conversioni e contatori dei pacchetti cambiati dopo il backup (passi 6, 9, 11); poi
+  79d il pannello, con il bottone bloccato durante l'attesa
 - [ ] 78 — Da osservare: la procedura di ripristino (voce 74) dice che sul piano Hobby i file su Drive sono l'unica
   copia, ma la documentazione di Railway non lo conferma. Guardare, senza toccare, se il servizio MySQL ha la scheda
   Backups: se c'è, aggiungere un backup di Railway prima dell'import (passo 8, `backup_service.py`)

@@ -223,6 +223,55 @@ def invia_promemoria_cliente(
         return False
 
 
+def invia_spostamento_cliente(
+    email_cliente: str,
+    nome_cliente: str,
+    data_vecchia: str,
+    ora_vecchia: str,
+    data_nuova: str,
+    ora_nuova: str,
+    durata: int,
+    riferimento: str
+):
+    """Avvisa il cliente che il coach ha spostato la sua sessione (voce 79c).
+
+    Il cliente ha in mano l'email di conferma con l'ora vecchia: questa la
+    sostituisce, con la nuova per prima e la vecchia sotto, perché riconosca
+    di quale sessione si parla. Le due ore arrivano già con l'offset del
+    loro giorno (ora_rome_con_offset, P11): lo spostamento può scavalcare il
+    cambio dell'ora legale, e allora i due offset sono diversi.
+    """
+    corpo = f"""
+            <h2 style="color: #1a1a2e;">Session rescheduled</h2>
+            <p>Hi <strong>{_escape(nome_cliente)}</strong>,</p>
+            <p>Your VGC coaching session has been moved to a new time.</p>
+
+            <div style="background: white; border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0; border-left: 4px solid #e74c3c;">
+                <h3 style="margin-top: 0; color: #555;">New time</h3>
+                <p><strong>Date:</strong> {data_nuova}</p>
+                <p><strong>Time:</strong> {ora_nuova}</p>
+                <p><strong>Duration:</strong> {durata} hour{"s" if durata > 1 else ""}</p>
+                <p style="color: #888;">Previously: {data_vecchia} at {ora_vecchia}</p>
+            </div>
+
+            <div style="background: white; border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0; border-left: 4px solid #1a1a2e;">
+                <h3 style="margin-top: 0; color: #555;">How to reach us</h3>
+                <p>If the new time doesn't work for you, or for any question, message me on:</p>
+                <p><strong>Discord:</strong> {COACH_DISCORD_TAG}</p>
+                <p><strong>Telegram:</strong> {COACH_TELEGRAM_CONTACT}</p>
+            </div>
+
+            <p>See you soon!</p>
+    """
+    corpo_email = _template_cliente(corpo)
+
+    try:
+        _invia_via_gmail(email_cliente, "Your VGC coaching session has been rescheduled", corpo_email)
+        logger.info("Email di spostamento inviata (%s)", riferimento)
+    except Exception:
+        logger.exception("Errore invio email di spostamento (%s)", riferimento)
+
+
 def invia_notifica_admin(
     nome_cliente: str,
     email_cliente: str,

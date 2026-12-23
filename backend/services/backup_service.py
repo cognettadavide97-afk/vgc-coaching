@@ -67,9 +67,14 @@ formato di MYSQL_PUBLIC_URL vanno verificati a vista la prima volta.
      SELECT GROUP_CONCAT(id) FROM bookings WHERE status = 'confirmed' AND reminder_sent = 0;
      SELECT GROUP_CONCAT(id) FROM bookings WHERE status = 'confirmed' AND review_email_sent = 0;
      SELECT * FROM availability_rules; SELECT * FROM availability_exceptions;
+     SELECT id, start_time, package_id FROM bookings WHERE status = 'confirmed' AND start_time > 'AAAA-MM-GG HH:MM:SS';
+     SELECT id, sessioni_usate, annullato_at, storno_cents FROM packages;
    I contatori, non MAX(id): se le righe più nuove sono state cancellate,
    MAX(id) sta sotto gli id già usati. La prima riga toglie la cache di
-   MySQL, che li darebbe vecchi.
+   MySQL, che li darebbe vecchi. Nella penultima SELECT va l'ora di
+   "Generato il" (passo 2, in UTC): una sessione spostata o convertita dopo
+   il backup cominciava dopo quel momento, prima e dopo l'operazione, e
+   compare anche se intanto è già iniziata.
 7. SHOW TABLES, e cancellare le tabelle che il file non contiene
    (SET FOREIGN_KEY_CHECKS=0; DROP TABLE nome;). Oggi capita con
    ore_prenotate e un file anteriore al 21/11: lasciata lì, la migrazione
@@ -92,6 +97,22 @@ formato di MYSQL_PUBLIC_URL vanno verificati a vista la prima volta.
      confermate le prenotazioni annullate o cancellate su richiesta: i job,
      5 e 60 minuti dopo il passo 10, le manderebbero di nuovo, anche a chi
      ha chiesto di essere cancellato.
+   - le prenotazioni spostate dopo il backup: la penultima SELECT del passo
+     6, rifatta qui, le mostra con start_time diverso da quello annotato. Si
+     rimettono all'orario annotato, prima togliendo le righe di tutte (così
+     una non trova l'ora di un'altra ancora occupata), poi una per una:
+       DELETE FROM ore_prenotate WHERE booking_id IN (elenco delle spostate);
+       UPDATE bookings SET start_time = 'orario annotato' WHERE id = N;
+       INSERT INTO ore_prenotate (inizio, booking_id) VALUES ('orario annotato', N);
+     con una riga di ore_prenotate per ora della sessione (una sessione da 2
+     ore ne ha due, la seconda un'ora dopo). Il loro evento Calendar è già
+     all'ora nuova e il cliente ha già l'email; il promemoria segue gli
+     elenchi qui sopra. Qui e non dal pannello: Sposta rifiuta le sessioni
+     già iniziate e manderebbe di nuovo email e promemoria. Un 1062
+     sull'INSERT (qui o al passo 11) vuol dire che l'ora era di una
+     prenotazione cancellata dopo il backup, qui ancora confermata: si tolgono
+     prima le sue righe (DELETE FROM ore_prenotate WHERE booking_id = M) e al
+     passo 11 la si cancella dal pannello come le altre.
 10. Riaccendere: Redeploy del deployment rimosso. Prima di servire
     richieste l'app applica le migrazioni mancanti; fino ad allora il codice
     di oggi girerebbe sullo schema del backup (con un file anteriore al 36a
@@ -107,7 +128,17 @@ formato di MYSQL_PUBLIC_URL vanno verificati a vista la prima volta.
     per ora, che sono la difesa contro la doppia vendita, e solo dopo si
     toglie il suo evento Calendar, che fino ad allora tiene l'ora bloccata.
     Le prenotazioni annullate dopo il backup si annullano dal pannello, le
-    cancellazioni su richiesta si rifanno.
+    cancellazioni su richiesta si rifanno. Solo dopo questi annullamenti,
+    che restituiscono crediti ai pacchetti: le prenotazioni convertite dopo
+    il backup (package_id diverso nella penultima SELECT del passo 6)
+    riprendono il pacchetto annotato con
+      UPDATE bookings SET package_id = P, price_cents = 0 WHERE id = N;
+    e i pacchetti che il file contiene riprendono dall'ultima SELECT del
+    passo 6 sessioni_usate, annullato_at e storno_cents, dove sono diversi:
+    così contano anche conversioni, prenotazioni, cancellazioni e Annulla
+    arrivati dopo il backup. Non con Converti dal pannello: scalerebbe una
+    seconda volta il credito di un pacchetto reinserito qui sopra, che conta
+    già la conversione, e rifiuta le sessioni già iniziate.
 12. Togliere il TCP Proxy dal servizio MySQL e chiudere la finestra di
     PowerShell, che contiene DATABASE_URL. Cancellare dal PC il file e la
     copia: contengono dati personali.

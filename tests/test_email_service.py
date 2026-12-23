@@ -376,6 +376,8 @@ INVII_AL_CLIENTE = [
     ("invia_conferma_richiesta_pacchetto", dict(nome_cliente="Mario", nome_pacchetto="Pacchetto 5")),
     ("invia_pacchetto_attivato", dict(nome_cliente="Mario", nome_pacchetto="Pacchetto 5", sessioni_totali=2, durata_sessione_ore=2)),
     ("invia_richiesta_recensione", dict(nome_cliente="Mario", link_recensione="https://example.com/r")),
+    ("invia_spostamento_cliente", dict(nome_cliente="Mario", data_vecchia="15/07/2030", ora_vecchia="15:00 (UTC+2)",
+                                       data_nuova="16/07/2030", ora_nuova="19:00 (UTC+2)", durata=2)),
 ]
 
 
@@ -393,3 +395,27 @@ def test_il_log_di_un_invio_ha_il_riferimento_e_non_l_email(monkeypatch, caplog,
 
     assert "prenotazione 42" in caplog.text
     assert EMAIL not in caplog.text
+
+
+def test_l_email_di_spostamento_dice_l_ora_vecchia_e_la_nuova_con_il_fuso(monkeypatch):
+    """Voce 79c: il cliente ha già l'email di conferma con l'ora vecchia, e
+    questa la sostituisce. Le due ore portano ciascuna l'offset del suo giorno
+    (P11): possono stare ai due lati del cambio dell'ora legale."""
+    catturato = cattura_corpo_html(monkeypatch)
+
+    email_service.invia_spostamento_cliente(
+        email_cliente="mario@example.com", nome_cliente="Mario <i>Rossi</i>",
+        data_vecchia="27/03/2027", ora_vecchia="15:00 (UTC+1)",
+        data_nuova="29/03/2027", ora_nuova="15:00 (UTC+2)", durata=2,
+        riferimento="prenotazione 1",
+    )
+
+    corpo = catturato["corpo"]
+    assert catturato["destinatario"] == "mario@example.com"
+    assert catturato["oggetto"] == "Your VGC coaching session has been rescheduled"
+    assert "29/03/2027" in corpo and "15:00 (UTC+2)" in corpo
+    assert "27/03/2027" in corpo and "15:00 (UTC+1)" in corpo
+    # La nuova prima della vecchia: è quella che conta.
+    assert corpo.index("29/03/2027") < corpo.index("27/03/2027")
+    assert "2 hours" in corpo
+    assert "&lt;i&gt;Rossi&lt;/i&gt;" in corpo and "<i>Rossi</i>" not in corpo

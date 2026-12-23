@@ -55,7 +55,8 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   (prima le ore, poi la prenotazione): invertito dà il deadlock 1213 contro una cancellazione; la DELETE per
   `booking_id` prende un gap lock che ferma le prenotazioni di altre ore; l'INSERT prima dell'UPDATE dà il 1213
   dell'82e-1. Resta, accettato, il 1213 di una cancellazione che arriva fra DELETE e INSERT di uno spostamento
-  verso un'ora precedente (79b, tutto provato sul MySQL locale).
+  verso un'ora precedente (79b, tutto provato sul MySQL locale). Email e patch dell'evento Google solo dopo il
+  commit, con l'id dell'evento riletto lì: dentro la transazione terrebbero i lock per tutta l'attesa di Google (79c).
 - `services/booking_service.py` — l'id evento si azzera **solo** se Google conferma la cancellazione;
   le ore si liberano comunque (R5, intervento 7).
 - `services/booking_service.py` — `restituisci_credito_pacchetto`: quando la prenotazione letta dal chiamante è a

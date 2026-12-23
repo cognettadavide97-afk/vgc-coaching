@@ -1,9 +1,10 @@
 # Copre lo spostamento di una prenotazione dal pannello (voce 79): le ore verso
 # cui il coach può spostare una sessione (79a: calcola_disponibilita con
 # `spostando` in backend/services/disponibilita_service.py e GET
-# /admin/prenotazioni/{id}/orari-liberi) e lo spostamento vero (79b: POST
-# /admin/prenotazioni/{id}/sposta), in backend/routers/admin/bookings.py, con i
-# "perché" nei commenti lì.
+# /admin/prenotazioni/{id}/orari-liberi), lo spostamento vero (79b: POST
+# /admin/prenotazioni/{id}/sposta), in backend/routers/admin/bookings.py, e ciò
+# che parte dopo il salvataggio (79c: email al cliente, evento Google spostato,
+# avviso al coach se non riesce), con i "perché" nei commenti lì.
 #
 # Le regole sono quelle del sito (decisione del 23/12), con due differenze: la
 # sessione che si sposta non occupa le sue ore, né nel database né con il suo
@@ -13,9 +14,11 @@
 # Il 16/07/2030 è un martedì d'estate: le 18:00 italiane sono le 16:00 UTC.
 # La regola dei test è il martedì 18-22.
 
+import logging
 from datetime import date, datetime, time, timezone
 
 import pytest
+from googleapiclient.errors import HttpError
 from sqlalchemy import event
 
 import backend.routers.admin.bookings as bookings_router
@@ -24,10 +27,10 @@ from backend.models.ora_prenotata import OraPrenotata
 from backend.models.availability_rule import AvailabilityRule
 from backend.models.package import Package
 from backend.models.users import User
-from backend.services import disponibilita_service
+from backend.services import calendar_service, disponibilita_service
 from backend.services.calendar_service import CalendarioNonRaggiungibile
 from backend.services.disponibilita_service import calcola_disponibilita, ora_prenotabile
-from conftest import TEST_ENGINE, admin_headers
+from conftest import TEST_ENGINE, TestingSessionLocal, admin_headers
 
 MARTEDI = date(2030, 7, 16)
 INIZIO_GIORNO = datetime(2030, 7, 16, 0, 0)
@@ -47,6 +50,45 @@ def google(monkeypatch):
     monkeypatch.setattr(disponibilita_service, "leggi_eventi_calendario",
                         lambda da, a: [(i, f) for i, f in impegni if i < a and f > da])
     return impegni
+
+
+class Esterni:
+    """Registra email, spostamenti dell'evento e avvisi che lo spostamento
+    manderebbe, invece di mandarli. `evento_spostato` decide la risposta di
+    Google; `durante_google`, se c'è, gira mentre Google "risponde"."""
+
+    def __init__(self):
+        self.email, self.eventi, self.avvisi = [], [], []
+        self.sequenza = []
+        self.evento_spostato = True
+        self.durante_google = None
+
+    def invia_email(self, *args, **kwargs):
+        self.email.append(kwargs)
+        self.sequenza.append("email")
+
+    def sposta_evento(self, *args, **kwargs):
+        self.eventi.append(kwargs)
+        self.sequenza.append("google")
+        if self.durante_google:
+            self.durante_google()
+        return self.evento_spostato
+
+    def avvisa(self, titolo, descrizione):
+        self.avvisi.append((titolo, descrizione))
+        self.sequenza.append("avviso")
+
+
+@pytest.fixture(autouse=True)
+def esterni(monkeypatch):
+    """Nessuna email né chiamata a Google dai test (la rete è comunque bloccata
+    da conftest.py, che però non sostituisce le funzioni di questo router):
+    qui si vede che cosa sarebbe partito, e con quali dati."""
+    finti = Esterni()
+    monkeypatch.setattr(bookings_router, "invia_spostamento_cliente", finti.invia_email)
+    monkeypatch.setattr(bookings_router, "sposta_evento_calendario", finti.sposta_evento)
+    monkeypatch.setattr(bookings_router, "invia_alert_sistema", finti.avvisa)
+    return finti
 
 
 @pytest.fixture
@@ -72,11 +114,12 @@ def _cliente(db, n=1):
     return utente
 
 
-def _prenotazione(db, inizio_roma=18, durata=2, stato="confirmed", n=1):
+def _prenotazione(db, inizio_roma=18, durata=2, stato="confirmed", n=1, evento=None):
     """Prenotazione del martedì all'ora italiana indicata, con le sue ore vendute."""
     utente = db.query(User).filter(User.email == f"sposta{n}@example.com").first() or _cliente(db, n)
     prenotazione = Booking(user_id=utente.id, start_time=utc(inizio_roma), duration_hours=durata,
-                           price_cents=2000 * durata, service_type="vod_review", status=stato)
+                           price_cents=2000 * durata, service_type="vod_review", status=stato,
+                           calendar_event_id=evento)
     db.add(prenotazione)
     db.commit()
     if stato != "cancelled":
@@ -303,7 +346,7 @@ def test_una_sessione_18_20_si_sposta_alle_19_21(db, client):
     nuove: si toglie e si rimette nella stessa transazione. Il promemoria
     riparte per l'ora nuova; prezzo e pacchetto non cambiano."""
     _regola_martedi_18_22(db)
-    sessione = _prenotazione(db, 18)
+    sessione = _prenotazione(db, 18, evento="evt-1")
     db.query(Booking).filter(Booking.id == sessione.id).update({Booking.reminder_sent: True})
     db.commit()
 
@@ -556,3 +599,304 @@ def test_l_ordine_delle_scritture_e_quello_delle_cancellazioni(db, client):
         "DELETE FROM ore_prenotate", "UPDATE bookings SET start_time=?, reminder_sent=?", "INSERT INTO ore_prenotate"
     ]
     assert "ore_prenotate.inizio IN" in scritture[0]
+
+
+
+# ─── DOPO IL SALVATAGGIO: EMAIL E GOOGLE (79c) ───────────────
+
+def test_dopo_lo_spostamento_partono_l_email_e_lo_spostamento_dell_evento(db, client, esterni):
+    """L'email porta l'ora vecchia e la nuova, ciascuna con il suo offset (P11);
+    l'evento Google è lo stesso, spostato con il suo id."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+
+    res = _sposta(client, sessione.id, _alle(19))
+
+    assert res.status_code == 200, res.text
+    assert res.json() == {"message": "Sessione spostata al 16/07/2030 alle 19:00."}
+    assert esterni.email == [dict(
+        email_cliente="sposta1@example.com", nome_cliente="Cliente 1",
+        data_vecchia="16/07/2030", ora_vecchia="18:00 (UTC+2)",
+        data_nuova="16/07/2030", ora_nuova="19:00 (UTC+2)", durata=2,
+        riferimento=f"prenotazione {sessione.id}",
+    )]
+    assert esterni.eventi == [dict(event_id="evt-42", data_slot="16/07/2030", ora_slot="19:00", durata_ore=2,
+                                   riferimento=f"prenotazione {sessione.id}")]
+    assert esterni.avvisi == []
+
+
+def test_se_google_non_sposta_l_evento_il_coach_viene_avvisato(db, client, esterni):
+    """La prenotazione resta spostata: il database è la verità, Google il
+    promemoria del coach. Ma finché l'evento resta all'ora vecchia quell'ora
+    non torna in vendita, e il coach deve saperlo: avviso su Discord e una
+    frase nel messaggio del pannello."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+    esterni.evento_spostato = False
+
+    res = _sposta(client, sessione.id, _alle(19))
+
+    assert res.status_code == 200, res.text
+    assert res.json()["message"] == (
+        "Sessione spostata al 16/07/2030 alle 19:00. L'evento su Google Calendar non si è spostato: "
+        "sistemalo a mano (avviso su Discord)."
+    )
+    assert _riga(db, sessione.id)[0][0] == utc(19)
+    # L'email parte prima di Google, e quindi anche quando Google fallisce.
+    assert len(esterni.email) == 1
+    [(titolo, descrizione)] = esterni.avvisi
+    assert titolo == "Evento Calendar non spostato"
+    assert f"prenotazione {sessione.id}" in descrizione
+    # Ore italiane senza offset: il coach legge l'ora di Roma (P11).
+    assert "16/07/2030 18:00" in descrizione and "16/07/2030 19:00" in descrizione
+
+
+def test_nessun_avviso_se_la_prenotazione_e_stata_cancellata_mentre_google_rispondeva(db, client, esterni):
+    """La cancellazione ha tolto l'evento, e lo spostamento non lo trova più:
+    non c'è niente da sistemare. Lo stato si rilegge in una transazione
+    nuova, non dalla fotografia presa prima di chiamare Google."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+    sid = sessione.id
+    esterni.evento_spostato = False
+
+    def cancellazione_del_cliente():
+        with TestingSessionLocal() as altra:
+            altra.query(Booking).filter(Booking.id == sid).update({Booking.status: "cancelled"})
+            altra.commit()
+    esterni.durante_google = cancellazione_del_cliente
+
+    res = _sposta(client, sid, _alle(19))
+
+    assert res.status_code == 200, res.text
+    assert esterni.avvisi == []
+    assert res.json() == {"message": "Sessione spostata al 16/07/2030 alle 19:00."}
+
+
+def test_senza_un_evento_collegato_il_coach_viene_avvisato(db, client, esterni):
+    """Creazione dell'evento fallita a suo tempo, o non ancora salvata da una
+    prenotazione di pochi istanti fa: niente da spostare, ma il coach potrebbe
+    averlo aggiunto a mano, e quello resterebbe all'ora vecchia."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18)
+
+    res = _sposta(client, sessione.id, _alle(19))
+
+    assert res.status_code == 200, res.text
+    assert esterni.eventi == []
+    assert len(esterni.email) == 1
+    assert res.json()["message"] == (
+        "Sessione spostata al 16/07/2030 alle 19:00. La sessione non ha un evento su Google Calendar "
+        "collegato: controlla l'agenda (avviso su Discord)."
+    )
+    [(titolo, descrizione)] = esterni.avvisi
+    assert titolo == "Evento Calendar da controllare"
+    assert f"prenotazione {sessione.id}" in descrizione
+
+
+def test_l_id_dell_evento_si_rilegge_dopo_il_salvataggio(db, client, esterni):
+    """create_booking salva l'id dell'evento dopo il suo commit: se arriva
+    mentre lo spostamento è in corso, l'evento (creato all'ora vecchia) va
+    spostato anche lui. Per questo l'id non si prende dalla prima lettura."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18)
+    sid = sessione.id
+
+    res = _con_intruso("UPDATE BOOKINGS", [f"UPDATE bookings SET calendar_event_id = 'evt-tardivo' WHERE id = {sid}"],
+                       lambda: _sposta(client, sid, _alle(19)))
+
+    assert res.status_code == 200, res.text
+    assert [e["event_id"] for e in esterni.eventi] == ["evt-tardivo"]
+    assert esterni.avvisi == []
+
+
+def test_email_e_google_partono_dopo_il_salvataggio(db, client, esterni):
+    """CLAUDE.md, NON TOCCARE: dentro la transazione l'attesa di Gmail e di
+    Google terrebbe i lock su ore e prenotazione (voci 11-12, come in
+    create_booking), e una rilettura dell'id evento prima del commit vedrebbe
+    su MySQL la fotografia della prima lettura."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+
+    def salvataggio(conn):
+        esterni.sequenza.append("commit")
+
+    def lettura(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT BOOKINGS.CALENDAR_EVENT_ID"):
+            esterni.sequenza.append("rilettura")
+
+    event.listen(TEST_ENGINE, "commit", salvataggio)
+    event.listen(TEST_ENGINE, "before_cursor_execute", lettura)
+    try:
+        esterni.sequenza.clear()
+        res = _sposta(client, sessione.id, _alle(19))
+    finally:
+        event.remove(TEST_ENGINE, "commit", salvataggio)
+        event.remove(TEST_ENGINE, "before_cursor_execute", lettura)
+
+    assert res.status_code == 200, res.text
+    assert esterni.sequenza == ["commit", "rilettura", "email", "google"]
+
+
+def test_nessuna_email_se_la_cancellazione_salva_prima_della_rilettura(db, client, esterni):
+    """Una cancellazione che aspettava i lock dello spostamento salva subito
+    dopo il suo commit: se arriva prima della rilettura, ha già tolto
+    l'evento e azzerato il suo id. Né l'email al cliente che ha appena
+    cancellato, né l'invito al coach ad aggiungere l'evento."""
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+    sid = sessione.id
+
+    res = _con_intruso("SELECT BOOKINGS.CALENDAR_EVENT_ID",
+                       [f"UPDATE bookings SET status = 'cancelled', calendar_event_id = NULL WHERE id = {sid}",
+                        f"DELETE FROM ore_prenotate WHERE booking_id = {sid}"],
+                       lambda: _sposta(client, sid, _alle(19)))
+
+    assert res.status_code == 200, res.text
+    assert res.json() == {"message": "Sessione spostata al 16/07/2030 alle 19:00, ma nel frattempo è stata "
+                                     "cancellata: al cliente non parte nessuna email."}
+    assert (esterni.email, esterni.eventi, esterni.avvisi) == ([], [], [])
+
+
+def test_attraverso_il_cambio_dell_ora_ogni_ora_ha_il_suo_offset(db, client, esterni):
+    """P11: l'offset è quello del giorno di ciascuna ora. Sabato 26/10/2030 è
+    ancora ora legale (UTC+2), lunedì 28 è ora solare (UTC+1): le 15 italiane
+    sono le 13 UTC il sabato e le 14 UTC il lunedì."""
+    db.add_all([AvailabilityRule(giorno_settimana=g, ora_inizio=time(14), ora_fine=time(18), durata_slot_ore=1)
+                for g in (5, 0)])
+    utente = _cliente(db)
+    vecchio = datetime(2030, 10, 26, 13, 0)
+    sessione = Booking(user_id=utente.id, start_time=vecchio, duration_hours=1, price_cents=2000,
+                       service_type="vod_review", status="confirmed", calendar_event_id="evt-42")
+    db.add(sessione)
+    db.commit()
+    db.add(OraPrenotata(inizio=vecchio, booking_id=sessione.id))
+    db.commit()
+
+    res = _sposta(client, sessione.id, {"start_time": "2030-10-28T14:00:00+00:00"})
+
+    assert res.status_code == 200, res.text
+    [email] = esterni.email
+    assert (email["data_vecchia"], email["ora_vecchia"]) == ("26/10/2030", "15:00 (UTC+2)")
+    assert (email["data_nuova"], email["ora_nuova"]) == ("28/10/2030", "15:00 (UTC+1)")
+    # A Google l'ora italiana, senza offset: il fuso lo dichiara la richiesta.
+    assert (esterni.eventi[0]["data_slot"], esterni.eventi[0]["ora_slot"]) == ("28/10/2030", "15:00")
+
+
+def test_uno_spostamento_rifiutato_non_manda_niente(db, client, esterni):
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+    _prenotazione(db, 21, durata=1, n=2)
+
+    assert _sposta(client, sessione.id, _alle(20)).status_code == 409
+
+    assert (esterni.email, esterni.eventi, esterni.avvisi) == ([], [], [])
+
+
+# La funzione vera che sposta l'evento, con un client Google finto.
+
+class ServizioPatchFinto:
+    """Imita service.events().patch(...).execute() e conserva la richiesta."""
+
+    def __init__(self, risposta=None, errore=None):
+        self.richiesta = None
+        self.risposta = risposta if risposta is not None else {"id": "evt-42", "status": "confirmed"}
+        self.errore = errore
+
+    def events(self):
+        return self
+
+    def patch(self, calendarId=None, eventId=None, body=None):
+        self.richiesta = dict(calendarId=calendarId, eventId=eventId, body=body)
+        return self
+
+    def execute(self):
+        if self.errore:
+            raise self.errore
+        return self.risposta
+
+
+def _errore_google(stato):
+    class FintaRisposta:
+        status = stato
+        reason = "errore finto"
+    return HttpError(FintaRisposta(), b'{"error": {"message": "errore finto"}}')
+
+
+def _sposta_evento(**diversi):
+    argomenti = dict(event_id="evt-42", data_slot="16/07/2030", ora_slot="19:00", durata_ore=2,
+                     riferimento="prenotazione 42")
+    argomenti.update(diversi)
+    return calendar_service.sposta_evento_calendario(**argomenti)
+
+
+def test_l_evento_si_sposta_in_ora_italiana_dichiarata(monkeypatch):
+    """Lo stesso evento, solo inizio e fine: titolo, descrizione e promemoria
+    restano. Come alla creazione, ora italiana con il nome del fuso."""
+    servizio = ServizioPatchFinto()
+    monkeypatch.setattr(calendar_service, "get_calendar_service", lambda: servizio)
+
+    assert _sposta_evento() is True
+    assert servizio.richiesta["eventId"] == "evt-42"
+    assert servizio.richiesta["body"] == {
+        "start": {"dateTime": "2030-07-16T19:00:00", "timeZone": "Europe/Rome"},
+        "end": {"dateTime": "2030-07-16T21:00:00", "timeZone": "Europe/Rome"},
+    }
+
+
+@pytest.mark.parametrize("errore", [_errore_google(404), _errore_google(410), _errore_google(500),
+                                    RuntimeError("Google non raggiungibile")])
+def test_un_evento_che_non_si_sposta_e_un_fallimento(monkeypatch, errore):
+    """A differenza della cancellazione (elimina_evento_calendario), qui 404 e
+    410 non sono un successo: la prenotazione è confermata e il suo evento
+    non c'è più, e il coach deve saperlo."""
+    monkeypatch.setattr(calendar_service, "get_calendar_service", lambda: ServizioPatchFinto(errore=errore))
+
+    assert _sposta_evento() is False
+
+
+def test_un_evento_cancellato_non_conta_come_spostato(monkeypatch):
+    """Google tiene per un po' gli eventi eliminati, con status "cancelled", e
+    può accettare di modificarli: in agenda però non si vedono."""
+    monkeypatch.setattr(calendar_service, "get_calendar_service",
+                        lambda: ServizioPatchFinto(risposta={"id": "evt-42", "status": "cancelled"}))
+
+    assert _sposta_evento() is False
+
+
+@pytest.mark.parametrize("riesce", [True, False], ids=["riuscito", "fallito"])
+def test_il_log_dello_spostamento_dell_evento_ha_il_riferimento(monkeypatch, caplog, riesce):
+    """Come per la creazione (voce 50): il log dice quale prenotazione."""
+    servizio = ServizioPatchFinto(errore=None if riesce else RuntimeError("Google non raggiungibile"))
+    monkeypatch.setattr(calendar_service, "get_calendar_service", lambda: servizio)
+    caplog.set_level(logging.INFO, logger="backend.services.calendar_service")
+
+    _sposta_evento()
+
+    assert "prenotazione 42" in caplog.text
+
+
+def test_l_endpoint_chiama_le_funzioni_vere_di_email_e_google(db, client, monkeypatch):
+    """Le finte di Esterni accettano qualunque argomento: un parametro
+    rinominato in email_service o calendar_service non le farebbe fallire,
+    e in produzione darebbe un TypeError dopo il commit. Qui le funzioni
+    vere, finti solo l'invio Gmail e il client Google."""
+    from backend.services import email_service
+    inviate = []
+    monkeypatch.setattr(email_service, "_invia_via_gmail",
+                        lambda destinatario, oggetto, corpo_html: inviate.append((destinatario, oggetto, corpo_html)))
+    servizio = ServizioPatchFinto()
+    monkeypatch.setattr(calendar_service, "get_calendar_service", lambda: servizio)
+    monkeypatch.setattr(bookings_router, "invia_spostamento_cliente", email_service.invia_spostamento_cliente)
+    monkeypatch.setattr(bookings_router, "sposta_evento_calendario", calendar_service.sposta_evento_calendario)
+    _regola_martedi_18_22(db)
+    sessione = _prenotazione(db, 18, evento="evt-42")
+
+    res = _sposta(client, sessione.id, _alle(19))
+
+    assert res.json() == {"message": "Sessione spostata al 16/07/2030 alle 19:00."}
+    [(destinatario, oggetto, corpo)] = inviate
+    assert destinatario == "sposta1@example.com"
+    assert "19:00 (UTC+2)" in corpo and "18:00 (UTC+2)" in corpo
+    assert servizio.richiesta["eventId"] == "evt-42"
+    assert servizio.richiesta["body"]["start"] == {"dateTime": "2030-07-16T19:00:00", "timeZone": "Europe/Rome"}

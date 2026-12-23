@@ -17,9 +17,11 @@ from backend.schemas.booking import (
 )
 from backend.routers.admin import get_admin
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
-from backend.services.calendar_service import CalendarioNonRaggiungibile
+from backend.services.calendar_service import CalendarioNonRaggiungibile, sposta_evento_calendario
+from backend.services.discord_service import invia_alert_sistema
 from backend.services.disponibilita_service import ora_prenotabile, orari_per_spostamento
-from backend.services.timezone_service import formatta_data_ora_rome, ora_utc_naive
+from backend.services.email_service import invia_spostamento_cliente
+from backend.services.timezone_service import formatta_data_ora_rome, ora_rome_con_offset, ora_utc_naive
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.pagination_service import pagina_e_offset, busta_paginazione
 from typing import Optional
@@ -402,6 +404,11 @@ def sposta_prenotazione(
     sessione, il job poi scrive reminder_sent=True senza condizioni, e il
     promemoria per l'ora nuova non parte (al cliente resta l'email dello
     spostamento).
+
+    Dopo il salvataggio partono l'email al cliente e lo spostamento
+    dell'evento Google (79c); se l'evento non si sposta, o la sessione non
+    ne ha uno, il coach riceve un avviso su Discord e una frase in più nel
+    messaggio di risposta.
     """
     prenotazione = _prenotazione_da_spostare(db, booking_id)
     nuovo_inizio = dati.start_time
@@ -504,8 +511,85 @@ def sposta_prenotazione(
         raise HTTPException(status_code=409, detail="L'orario è stato appena preso: scegline un altro.")
 
     db.commit()
-    data_slot, ora_slot = formatta_data_ora_rome(nuovo_inizio)
-    return {"message": f"Sessione spostata al {data_slot} alle {ora_slot}."}
+
+    # Email e Google dopo il commit, come in create_booking (voci 11-12):
+    # durano fino a secondi, e dentro la transazione terrebbero bloccate per
+    # tutta l'attesa le ore e la prenotazione. Ciò che serve si legge adesso,
+    # in una transazione nuova che si chiude subito, così nessuna resta
+    # aperta mentre Google risponde. L'id dell'evento si rilegge qui e non
+    # si prende dalla prima lettura: create_booking lo salva dopo il suo
+    # commit, e una prenotazione di pochi istanti fa può riceverlo mentre la
+    # si sposta.
+    event_id, stato, email_cliente, nome_cliente = db.query(
+        Booking.calendar_event_id, Booking.status, User.email, User.nome
+    ).join(User, User.id == Booking.user_id).filter(Booking.id == booking_id).one()
+    db.rollback()
+
+    riferimento = f"prenotazione {booking_id}"
+    data_vecchia, ora_vecchia = formatta_data_ora_rome(vecchio_inizio)
+    data_nuova, ora_nuova = formatta_data_ora_rome(nuovo_inizio)
+    messaggio = f"Sessione spostata al {data_nuova} alle {ora_nuova}."
+    # Una cancellazione che aspettava i lock dello spostamento salva subito
+    # dopo il suo commit, e può arrivare prima di questa lettura: ha già tolto
+    # l'evento, e azzerato il suo id se Google ha confermato. Senza questo
+    # controllo il cliente che ha appena cancellato riceverebbe l'email dello
+    # spostamento, e il coach l'invito ad aggiungere l'evento di una sessione
+    # che non esiste più.
+    if stato != "confirmed":
+        return {"message": f"Sessione spostata al {data_nuova} alle {ora_nuova}, ma nel frattempo è stata "
+                           "cancellata: al cliente non parte nessuna email."}
+    # Prima l'email, come le notifiche di create_booking: se poi Google va
+    # storto, il cliente sa già l'ora nuova. Con l'offset del giorno di
+    # ciascuna ora (P11); il coach, nell'avviso, legge l'ora italiana.
+    invia_spostamento_cliente(
+        email_cliente=email_cliente, nome_cliente=nome_cliente,
+        data_vecchia=data_vecchia, ora_vecchia=ora_rome_con_offset(vecchio_inizio),
+        data_nuova=data_nuova, ora_nuova=ora_rome_con_offset(nuovo_inizio),
+        durata=durata, riferimento=riferimento
+    )
+    da_un_orario_all_altro = f"dal {data_vecchia} {ora_vecchia} al {data_nuova} {ora_nuova}"
+
+    # Senza id non c'è niente da spostare: la creazione dell'evento è fallita
+    # a suo tempo (e il coach è stato avvisato allora), o create_booking non
+    # l'ha ancora salvato. Ma il coach può averlo aggiunto a mano, e quello
+    # resterebbe all'ora vecchia.
+    if event_id is None:
+        invia_alert_sistema(
+            "Evento Calendar da controllare",
+            f"La prenotazione {booking_id} è stata spostata {da_un_orario_all_altro}, ma non ha un "
+            "evento su Google Calendar collegato: se l'avevi aggiunto a mano spostalo, altrimenti aggiungilo."
+        )
+        return {"message": f"{messaggio} La sessione non ha un evento su Google Calendar collegato: "
+                           "controlla l'agenda (avviso su Discord)."}
+
+    # Caso raro accettato: due spostamenti della stessa sessione da due
+    # schede, il secondo partito mentre il primo aspetta ancora email e
+    # Google. Se la patch del secondo arriva a Google per prima, l'evento
+    # resta all'ora del primo senza avviso, mentre database ed email al
+    # cliente hanno l'ora giusta. Il pannello blocca il bottone durante
+    # l'attesa (79d), quindi serve una seconda scheda.
+    if not sposta_evento_calendario(
+        event_id=event_id, data_slot=data_nuova, ora_slot=ora_nuova,
+        durata_ore=durata, riferimento=riferimento
+    ):
+        # La prenotazione resta spostata: il database decide, Google è
+        # l'agenda del coach. Ma un evento rimasto all'ora vecchia è, per il
+        # sito, un impegno del coach, e quell'ora resta fuori vendita finché
+        # non lo si sposta a mano. Lo stato si rilegge in una transazione
+        # nuova: una cancellazione arrivata mentre Google rispondeva ha già
+        # eliminato l'evento, ed è per questo che non si è spostato. Lì non
+        # c'è niente da sistemare.
+        stato = db.query(Booking.status).filter(Booking.id == booking_id).scalar()
+        if stato == "confirmed":
+            invia_alert_sistema(
+                "Evento Calendar non spostato",
+                f"La prenotazione {booking_id} è stata spostata {da_un_orario_all_altro}, ma il suo evento su "
+                "Google Calendar non si è spostato: sistemalo a mano. Se è rimasto all'ora vecchia, quell'ora "
+                "resta fuori vendita sul sito finché non lo sposti. Il dettaglio è nei log di Railway."
+            )
+            return {"message": f"{messaggio} L'evento su Google Calendar non si è spostato: "
+                               "sistemalo a mano (avviso su Discord)."}
+    return {"message": messaggio}
 
 # ─── AGGIORNA NOTE ADMIN ─────────────────────────────────────
 @router.patch("/prenotazioni/{booking_id}/note")

@@ -1,7 +1,7 @@
 """Integrazione con Google Calendar.
 
-In scrittura crea ed elimina l'evento associato a una prenotazione; in
-lettura recupera gli impegni del coach, che il calcolo delle ore
+In scrittura crea, sposta ed elimina l'evento associato a una prenotazione;
+in lettura recupera gli impegni del coach, che il calcolo delle ore
 prenotabili toglie dalla vendita (services/disponibilita_service.py).
 
 In scrittura nessuna funzione propaga eccezioni: un'indisponibilità di
@@ -25,9 +25,9 @@ from backend.services.timezone_service import ROME_TZ
 
 load_dotenv()
 
-# Il più stretto che funziona: il sito crea, legge ed elimina eventi (insert,
-# list, delete) su un calendario non suo, e calendar.events è lo scope sugli
-# eventi. Permette anche di modificarli, quindi una chiave privata rubata
+# Il più stretto che funziona: il sito crea, legge, sposta ed elimina eventi
+# (insert, list, patch, delete) su un calendario non suo, e calendar.events è
+# lo scope sugli eventi. Permette di modificarli, quindi una chiave privata rubata
 # potrebbe ancora leggere, cambiare e cancellare gli eventi del coach. Fino
 # alla voce 35 era `calendar`, tutto il calendario: impostazioni, elenco e
 # condivisione compresi, che al sito non servono. calendar.events.owned non
@@ -98,6 +98,24 @@ def verifica_credenziali_calendario() -> bool:
     return verifica_credenziali_google("Calendar", _credenziali_service_account)
 
 
+def _inizio_e_fine(data_slot: str, ora_slot: str, durata_ore: int) -> tuple[dict, dict]:
+    """Inizio e fine di un evento, come li vuole l'API, da data e ora già in ora italiana.
+
+    L'API accetta un orario locale accompagnato dal fuso: qui, a differenza
+    del resto del progetto, non serve convertire in UTC. Una funzione sola
+    per la creazione e lo spostamento (voce 79c): l'evento spostato deve
+    restare riconoscibile dall'orario come quello creato (vedi
+    calcola_disponibilita in services/disponibilita_service.py).
+    """
+    dt_inizio = datetime.strptime(f"{data_slot} {ora_slot}", "%d/%m/%Y %H:%M")
+    dt_fine = dt_inizio + timedelta(hours=durata_ore)
+    formato = "%Y-%m-%dT%H:%M:%S"
+    return (
+        {"dateTime": dt_inizio.strftime(formato), "timeZone": "Europe/Rome"},
+        {"dateTime": dt_fine.strftime(formato), "timeZone": "Europe/Rome"},
+    )
+
+
 def crea_evento_calendario(
     nome_cliente: str,
     categoria: str,
@@ -126,14 +144,7 @@ def crea_evento_calendario(
     """
     try:
         service = get_calendar_service()
-
-        # data_slot e ora_slot arrivano già formattati in ora italiana.
-        dt_inizio = datetime.strptime(
-            f"{data_slot} {ora_slot}", "%d/%m/%Y %H:%M"
-        )
-        dt_fine = dt_inizio + timedelta(hours=durata_ore)
-
-        formato = "%Y-%m-%dT%H:%M:%S"
+        inizio, fine = _inizio_e_fine(data_slot, ora_slot, durata_ore)
 
         # Solo il nome di battesimo, come nelle recensioni pubbliche
         # (routers/booking.py): al coach basta per riconoscere la sessione.
@@ -141,8 +152,6 @@ def crea_evento_calendario(
         # fatto di soli spazi, che lo schema non vieta.
         nome_di_battesimo = (nome_cliente.split() or [nome_cliente])[0]
 
-        # L'API accetta un orario locale accompagnato dal fuso: qui, a
-        # differenza del resto del progetto, non serve convertire in UTC.
         evento = {
             "summary": f"Coaching VGC — {nome_di_battesimo}",
             "description": (
@@ -151,14 +160,8 @@ def crea_evento_calendario(
                 f"Durata: {durata_ore} ora{'e' if durata_ore > 1 else ''}\n"
                 "Contatti e note: nel pannello e nel promemoria Discord."
             ),
-            "start": {
-                "dateTime": dt_inizio.strftime(formato),
-                "timeZone": "Europe/Rome"
-            },
-            "end": {
-                "dateTime": dt_fine.strftime(formato),
-                "timeZone": "Europe/Rome"
-            },
+            "start": inizio,
+            "end": fine,
             "reminders": {
                 "useDefault": False,
                 "overrides": [
@@ -179,6 +182,42 @@ def crea_evento_calendario(
     except Exception:
         logger.exception("Errore Google Calendar (%s)", riferimento)
         return None
+
+
+def sposta_evento_calendario(event_id: str, data_slot: str, ora_slot: str, durata_ore: int, riferimento: str) -> bool:
+    """Porta al nuovo orario l'evento di una prenotazione spostata (voce 79c).
+
+    Lo stesso evento, con patch su inizio e fine: titolo, descrizione e
+    promemoria restano, e l'id non cambia, così una cancellazione che arriva
+    durante lo spostamento trova sempre l'evento da eliminare. Cancellarlo e
+    ricrearlo lascerebbe, in quel caso, un evento per una sessione che non
+    esiste più.
+
+    True se Google conferma. False per ogni errore, 404 e 410 compresi: a
+    differenza della cancellazione (elimina_evento_calendario), qui un evento
+    che non c'è più non è l'obiettivo raggiunto, perché la prenotazione è
+    confermata e resterebbe senza evento in agenda. Chi chiama avvisa il
+    coach. Nessuna eccezione propagata, come nel resto delle scritture.
+    """
+    try:
+        service = get_calendar_service()
+        inizio, fine = _inizio_e_fine(data_slot, ora_slot, durata_ore)
+        risultato = service.events().patch(
+            calendarId=CALENDAR_ID,
+            eventId=event_id,
+            body={"start": inizio, "end": fine}
+        ).execute()
+        # Google conserva per un po' gli eventi eliminati, con status
+        # "cancelled", e può accettare di modificarli: l'evento risulterebbe
+        # spostato senza comparire in agenda.
+        if risultato.get("status") == "cancelled":
+            logger.warning("Evento da spostare già cancellato (%s)", riferimento)
+            return False
+        logger.info("Evento spostato (%s)", riferimento)
+        return True
+    except Exception:
+        logger.exception("Errore spostamento evento Google Calendar (%s)", riferimento)
+        return False
 
 
 def leggi_eventi_calendario(time_min: datetime, time_max: datetime):
