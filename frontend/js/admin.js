@@ -80,6 +80,10 @@ function gestisciAzionePrenotazione(e) {
         aggiornaStato(id, 'cancelled');
     }
     else if (btn.dataset.azione === 'noshow') aggiornaStato(id, 'no_show');
+    else if (btn.dataset.azione === 'converti') {
+        const p = prenotazioniPerId[id];
+        if (p) apriConverti(p);
+    }
     else if (btn.dataset.azione === 'nota') {
         const p = prenotazioniPerId[id];
         modificaNota(id, p ? (p.note_admin || '') : '');
@@ -529,6 +533,12 @@ async function caricaPrenotazioni(pagina = 1) {
                                         🚫 No-show
                                     </button>
                                 ` : ''}
+                                ${p.stato === 'confirmed' && p.futura && !p.pacchetto ? `
+                                    <button class="action-btn action-note"
+                                        data-azione="converti" data-id="${p.id}">
+                                        🎁 Converti
+                                    </button>
+                                ` : ''}
                                 <button class="action-btn action-note"
                                     data-azione="nota" data-id="${p.id}">
                                     📝 Nota
@@ -589,6 +599,138 @@ async function modificaNota(id, notaAttuale) {
         alert(errore.message);
     }
     caricaPrenotazioni(paginaCorrente.prenotazioni); // come in aggiornaStato
+}
+
+// ─── CONVERSIONE IN SESSIONE DEL PACCHETTO (voce 82e-3) ──────
+// Il bottone c'è solo sulle prenotazioni confermate, future ("futura" lo
+// calcola il server, che ha l'orario in UTC) e a prezzo pieno. La finestra
+// propone i pacchetti compatibili del cliente: suoi, non annullati, con
+// sessioni rimaste e della stessa durata, le stesse regole che il server
+// (POST /admin/prenotazioni/{id}/converti, 82e-2) ricontrolla alla conferma,
+// perché la lista può essere vecchia.
+function oreDurata(n) {
+    return n === 1 ? '1 ora' : `${n} ore`;
+}
+
+async function apriConverti(p) {
+    // I pacchetti si leggono adesso e non dalla scheda Pacchetti: il coach
+    // può non averla mai aperta, e i contatori cambiano.
+    let pacchetti;
+    try {
+        const res = await chiamaApi('/admin/pacchetti');
+        pacchetti = await res.json();
+    } catch (errore) {
+        alert(errore.message);
+        return;
+    }
+    const compatibili = pacchetti.filter(k =>
+        k.user.id === p.cliente.id && !k.annullato_at
+        && k.sessioni_usate < k.sessioni_totali && k.durata_sessione_ore === p.durata_ore);
+
+    let overlay = document.getElementById('converti-modal-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'converti-modal-overlay';
+        overlay.className = 'modal-overlay';
+        document.body.appendChild(overlay);
+    }
+
+    // Nome, date e tipo passano da escapeHtml; id, contatori e durate sono
+    // numeri del server.
+    const sessione = `${escapeHtml(p.slot.data)} alle ${escapeHtml(p.slot.ora)} — ${oreDurata(p.durata_ore)} — €${p.prezzo_euro.toFixed(2)}`;
+
+    if (!compatibili.length) {
+        // Oggi tutti i pacchetti del listino hanno sessioni da 2 ore: per una
+        // sessione da 1 ora "serve un pacchetto con sessioni da 1 ora"
+        // manderebbe il coach a cercarne uno che non esiste. La durata si
+        // legge dal listino del server, non da una copia qui (pezzo 5.3);
+        // senza listino resta la frase generale.
+        if (!listino) await caricaListino();
+        const durataNelListino = !listino
+            || Object.values(listino.pacchetti).some(k => k.durata_sessione_ore === p.durata_ore);
+        const motivo = durataNelListino
+            ? `serve un pacchetto del cliente, non annullato, con sessioni rimaste e con sessioni da ${oreDurata(p.durata_ore)}.`
+            : `nessun pacchetto del listino ha sessioni da ${oreDurata(p.durata_ore)}, quindi questa sessione resta a prezzo pieno.`;
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <h3>🎁 Converti in sessione del pacchetto — ${escapeHtml(p.cliente.nome)}</h3>
+                <p style="font-size: 0.9rem; margin-bottom: 0.75rem;">Sessione del ${sessione}</p>
+                <p style="font-size: 0.9rem; margin-bottom: 1rem;">
+                    Nessun pacchetto compatibile: ${motivo}
+                </p>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="chiudiConverti()">Chiudi</button>
+                </div>
+            </div>
+        `;
+        overlay.style.display = 'flex';
+        return;
+    }
+
+    // Con un solo pacchetto compatibile è già scelto (decisione del 23/12):
+    // basta confermare. Con più pacchetti nessuno è scelto in partenza, così
+    // il coach non converte nel primo per distrazione.
+    const unico = compatibili.length === 1;
+    overlay.innerHTML = `
+        <div class="modal-card">
+            <h3>🎁 Converti in sessione del pacchetto — ${escapeHtml(p.cliente.nome)}</h3>
+            <p style="font-size: 0.9rem; margin-bottom: 0.75rem;">Sessione del ${sessione}</p>
+            ${compatibili.map(k => `
+                <label style="display:block; font-size: 0.9rem; margin-bottom: 0.5rem; cursor: pointer;">
+                    <input type="radio" name="converti-pacchetto" value="${k.id}" ${unico ? 'checked' : ''}>
+                    ${escapeHtml(nomePacchetto(k.tipo))} #${k.id} — sessioni usate ${k.sessioni_usate}/${k.sessioni_totali} → ${k.sessioni_usate + 1}/${k.sessioni_totali}
+                    <br><small style="color:#888; margin-left: 1.4rem;">assegnato il ${escapeHtml(k.created_at)}</small>
+                </label>
+            `).join('')}
+            <p style="font-size: 0.85rem; color: #888; margin: 0.5rem 0 1rem;">
+                Il prezzo della sessione va a zero e il pacchetto scala una sessione: negli incassi resta solo il pacchetto. Finché la sessione è futura, il pacchetto non si può annullare. Il cliente non riceve email: avvisalo tu.
+                La conversione non si può disfare: per tornare indietro si cancella la prenotazione (il credito torna al pacchetto) e il cliente riprenota.
+            </p>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="chiudiConverti()">Chiudi</button>
+                <button class="btn-primary" id="converti-conferma">Conferma conversione</button>
+            </div>
+        </div>
+    `;
+    // La prenotazione arriva alla conferma via JavaScript, non da un
+    // attributo HTML: come in apriAnnullaPacchetto.
+    const conferma = overlay.querySelector('#converti-conferma');
+    conferma.addEventListener('click', () => confermaConverti(p, conferma));
+    overlay.style.display = 'flex';
+}
+
+async function confermaConverti(p, btn) {
+    const scelto = document.querySelector('input[name="converti-pacchetto"]:checked');
+    if (!scelto) {
+        alert('Scegli il pacchetto.');
+        return;
+    }
+    // Bottone spento durante la chiamata: la protezione vera dal doppio clic
+    // sta nel server (la seconda conversione trova il pacchetto già
+    // agganciato e riceve un 409).
+    btn.disabled = true;
+    try {
+        await chiamaApi(`/admin/prenotazioni/${p.id}/converti`, {
+            method: 'POST',
+            body: JSON.stringify({ package_id: Number(scelto.value) })
+        });
+    } catch (errore) {
+        // Un rifiuto vuol dire quasi sempre che la lista era vecchia
+        // (sessione cancellata o iniziata, pacchetto annullato o esaurito):
+        // la finestra si chiude e la lista ricaricata mostra lo stato vero.
+        alert(errore.message);
+        chiudiConverti();
+        caricaPrenotazioni(paginaCorrente.prenotazioni);
+        return;
+    }
+    chiudiConverti();
+    alert('Sessione convertita.');
+    caricaPrenotazioni(paginaCorrente.prenotazioni);
+}
+
+function chiudiConverti() {
+    const overlay = document.getElementById('converti-modal-overlay');
+    if (overlay) overlay.style.display = 'none';
 }
 
 // ─── CLIENTI ─────────────────────────────────────────────────

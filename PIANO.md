@@ -9,10 +9,9 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   completa del 18/12 nel commit che annota questa voce). Tre cose che dovrebbero essere legate sono separate: la
   richiesta (salvata dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
   alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
-  `discord_auth.py:164`). Difetti alti: email del cliente non correggibile (caso 550 del 18/12); sessione a prezzo
-  pieno non convertibile in sessione del pacchetto, che altrimenti conta due volte negli incassi
-  (`incasso_service.py:45-49`). Medi: incasso alla data di assegnazione; nessuna scadenza, la retention perde i crediti
-  residui (`retention_service.py:48-60`); assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
+  `discord_auth.py:164`). Difetto alto: email del cliente non correggibile (caso 550 del 18/12). Medi: incasso alla
+  data di assegnazione; nessuna scadenza, la retention perde i crediti residui (`retention_service.py:48-60`);
+  assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
   richiesta in attesa dello stesso pacchetto; il modale non disattiva il bottone durante la chiamata); il sito parte da 1 ora e la casella del pacchetto parte
   non spuntata (`app.js:25`, `:630`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
   coach non può prenotare per il cliente. Bassi: contatore non correggibile,
@@ -30,7 +29,11 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   f874dd0, b803945, 4c50d66, 613836e). Fatto il 23/12: 82d, il pacchetto di ogni sessione nella lista
   Prenotazioni e nel CSV, le sessioni future di ogni pacchetto nella scheda Pacchetti, e l'Annulla che con
   sessioni future avvisa subito invece di proporre il rimborso (82d). Il sito del cliente non mostra ancora a quale
-  pacchetto appartiene una sessione del suo storico. Poi: 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
+  pacchetto appartiene una sessione del suo storico. Fatto il 23/12: 82e, conversione di una prenotazione confermata,
+  futura e a prezzo pieno in sessione del pacchetto (Prenotazioni → 🎁 Converti): prezzo a zero e una sessione
+  scalata, pacchetto dello stesso cliente e della stessa durata scelto dal coach, nessuna email; le sessioni già svolte
+  restano a prezzo pieno (decisione del 23/12); la cancellazione rilegge il pacchetto con un lock (5b2a966, c117623,
+  82e-3). Poi: spostamento (79);
   82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
   mesi, da decidere insieme con una regola commerciale (sito ed email oggi non parlano di scadenze; rischio concreto
   dal 2028 circa)

@@ -300,7 +300,7 @@ def test_una_prenotazione_cambiata_nel_frattempo_annulla_anche_il_credito_scalat
     (FUTURA, False),
 ])
 def test_la_lista_prenotazioni_dice_se_la_sessione_e_futura(client, db, monkeypatch, adesso, attesa):
-    """Il pannello mostrerà Converti solo sulle sessioni future (82e-3): il
+    """Il pannello mostra Converti solo sulle sessioni future (82e-3): il
     confronto con l'ora lo fa il server, che ha l'orario in UTC. Al confine
     vale la stessa regola della conversione: dall'inizio in poi non è più
     futura."""
