@@ -38,7 +38,8 @@ class OraPrenotata(Base):
     # alle sue ore, alla cancellazione di una prenotazione l'ORM proverebbe
     # a scrivere NULL in booking_id delle righe collegate invece di lasciarle
     # al database, e la colonna è obbligatoria. Le righe si scrivono e si tolgono esplicitamente, in
-    # create_booking e in libera_slot_prenotazione.
+    # create_booking e in libera_slot_prenotazione, e dalla voce 79b nello spostamento
+    # (sposta_prenotazione in routers/admin/bookings.py), che toglie le vecchie e scrive le nuove.
     booking_id = Column(
         Integer, ForeignKey("bookings.id", ondelete="CASCADE"), nullable=False, index=True
     )

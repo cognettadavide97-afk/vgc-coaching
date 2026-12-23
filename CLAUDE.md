@@ -49,6 +49,13 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
   "confirmed" nella seconda condizione una cancellazione che ha già riletto con il suo lock
   (`restituisci_credito_pacchetto`, 82e-1) lascerebbe il pacchetto su una prenotazione cancellata, con il
   credito speso (82e-2, provato sul MySQL locale).
+- `routers/admin/bookings.py` — `sposta_prenotazione`: Google letto prima di ogni scrittura, poi la DELETE delle ore
+  vecchie per chiave primaria (tutte o 409), l'UPDATE condizionale della prenotazione (confermata, all'orario letto,
+  futura) e infine l'INSERT delle ore nuove; con 0 righe o IntegrityError, rollback. È l'ordine delle cancellazioni
+  (prima le ore, poi la prenotazione): invertito dà il deadlock 1213 contro una cancellazione; la DELETE per
+  `booking_id` prende un gap lock che ferma le prenotazioni di altre ore; l'INSERT prima dell'UPDATE dà il 1213
+  dell'82e-1. Resta, accettato, il 1213 di una cancellazione che arriva fra DELETE e INSERT di uno spostamento
+  verso un'ora precedente (79b, tutto provato sul MySQL locale).
 - `services/booking_service.py` — l'id evento si azzera **solo** se Google conferma la cancellazione;
   le ore si liberano comunque (R5, intervento 7).
 - `services/booking_service.py` — `restituisci_credito_pacchetto`: quando la prenotazione letta dal chiamante è a

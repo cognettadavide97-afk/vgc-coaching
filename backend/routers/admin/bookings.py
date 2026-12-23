@@ -2,19 +2,23 @@
 
 import csv
 import io
-from datetime import timezone
+from datetime import timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, contains_eager, joinedload
 from backend.database import get_db
 from backend.models.booking import Booking
+from backend.models.ora_prenotata import OraPrenotata
 from backend.models.package import Package
 from backend.models.users import User
-from backend.schemas.booking import BookingStatoUpdate, BookingNoteUpdate, ConversionePacchetto
+from backend.schemas.booking import (
+    BookingStatoUpdate, BookingNoteUpdate, ConversionePacchetto, SpostamentoPrenotazione
+)
 from backend.routers.admin import get_admin
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
 from backend.services.calendar_service import CalendarioNonRaggiungibile
-from backend.services.disponibilita_service import orari_per_spostamento
+from backend.services.disponibilita_service import ora_prenotabile, orari_per_spostamento
 from backend.services.timezone_service import formatta_data_ora_rome, ora_utc_naive
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.pagination_service import pagina_e_offset, busta_paginazione
@@ -320,8 +324,9 @@ def _prenotazione_da_spostare(db: Session, booking_id: int) -> Booking:
 
     Una sessione iniziata conta già negli incassi del suo mese, e spostarla
     riscriverebbe un mese già visto; una cancellata non ha più ore, una
-    no-show le ha perse. Lettura normale: serve a dare il messaggio. Lo
-    spostamento vero (79b) rifarà il controllo dentro la scrittura.
+    no-show le ha perse. Lettura normale: serve a dare il messaggio, e nello
+    spostamento decidono le condizioni dentro le scritture
+    (sposta_prenotazione).
     """
     prenotazione = db.query(Booking).filter(Booking.id == booking_id).first()
     if not prenotazione:
@@ -375,6 +380,132 @@ def orari_liberi_per_spostamento(
             "ora": ora_slot
         })
     return {"orari": orari}
+
+
+@router.post("/prenotazioni/{booking_id}/sposta")
+def sposta_prenotazione(
+    booking_id: int,
+    dati: SpostamentoPrenotazione,
+    admin: str = Depends(get_admin),
+    db: Session = Depends(get_db)
+):
+    """Sposta una prenotazione confermata e futura a un altro orario, riservando l'ora nuova.
+
+    Prima dello spostamento l'unica via era cancellare e far riprenotare il
+    cliente, e nel mezzo l'ora nuova poteva prenderla un altro. Qui ore
+    vecchie e nuove cambiano nella stessa transazione: o tutto o niente.
+    Restano uguali durata, prezzo e pacchetto (decisioni del 23/12); il
+    promemoria riparte per l'ora nuova: reminder_sent torna False, e il job
+    dei promemoria lo manda 24 ore prima, o al giro successivo se mancano
+    meno di 24 ore. Caso raro accettato (piano del 23/12): se lo spostamento
+    cade nel secondo in cui il job sta mandando il promemoria di questa
+    sessione, il job poi scrive reminder_sent=True senza condizioni, e il
+    promemoria per l'ora nuova non parte (al cliente resta l'email dello
+    spostamento).
+    """
+    prenotazione = _prenotazione_da_spostare(db, booking_id)
+    nuovo_inizio = dati.start_time
+    # Copiati ora: dopo l'UPDATE e il commit l'oggetto si ricarica con
+    # l'orario nuovo, e "vecchio" e "nuovo" diventerebbero uguali.
+    vecchio_inizio = prenotazione.start_time
+    durata = prenotazione.duration_hours
+    if nuovo_inizio == vecchio_inizio:
+        raise HTTPException(status_code=400, detail="La sessione è già a quell'ora.")
+
+    # Le stesse regole del sito, con le differenze di uno spostamento (la
+    # sessione non occupa le sue ore, le sessioni da 2 ore partono a ogni
+    # ora: disponibilita_service.py). Prima di ogni scrittura, come in
+    # create_booking: la lettura di Google dura fino a secondi, e qui non
+    # c'è ancora nessun lock da tenere aperto durante l'attesa.
+    try:
+        in_vendita = ora_prenotabile(db, nuovo_inizio, durata, spostando=prenotazione)
+    except CalendarioNonRaggiungibile:
+        raise HTTPException(status_code=503, detail="Google Calendar non raggiungibile")
+    if not in_vendita:
+        raise HTTPException(status_code=409, detail="L'orario non è più disponibile: ricarica gli orari.")
+
+    # Tre scritture, in quest'ordine (CLAUDE.md, NON TOCCARE). Prima le ore
+    # vecchie, poi la prenotazione, poi le ore nuove: lo stesso ordine delle
+    # cancellazioni (libera_slot_prenotazione toglie le ore, poi si scrive la
+    # prenotazione). Due operazioni che prendono gli stessi lock in ordine
+    # opposto possono aspettarsi a vicenda per sempre (deadlock): MySQL ne
+    # annulla una con l'errore 1213, cioè un 500. Nello stesso ordine, la
+    # seconda aspetta la prima e poi trova il dato cambiato.
+    #
+    # Resta un incrocio, accettato (piano del 23/12, provato sul MySQL locale):
+    # una cancellazione che arriva nei millisecondi fra la DELETE del passo 1
+    # e l'INSERT del passo 3 di uno spostamento verso un'ora PRECEDENTE.
+    # La sua DELETE per booking_id aspetta sulle righe vecchie già tolte, e la
+    # sua richiesta copre anche lo spazio dell'indice prima di esse, dove
+    # finisce la riga nuova: MySQL annulla la cancellazione con il 1213. La
+    # prenotazione resta spostata e confermata, il cliente o il coach riceve
+    # un errore e ricancella, ma l'evento Google era già stato tolto dalla
+    # cancellazione (libera_slot_prenotazione lo toglie prima delle ore).
+    # Nessun ordine delle tre scritture lo evita: con l'INSERT per primo il
+    # deadlock passa agli spostamenti in avanti (vedi il passo 3).
+    #
+    # 1. Le ore vecchie, indicate una per una con la chiave primaria e non
+    #    con booking_id. Per chiave primaria MySQL blocca solo quelle righe;
+    #    con booking_id, un indice non unico, bloccherebbe anche lo spazio
+    #    fino alla riga seguente dell'indice (gap lock), e una prenotazione
+    #    del sito in un'altra ora resterebbe ferma ad aspettare, o finirebbe
+    #    in un deadlock. Sono tutte o nessuna: se manca una riga la
+    #    prenotazione è stata cancellata (o spostata da un'altra scheda, o da
+    #    un doppio clic) dopo i controlli qui sopra, e ci si ferma prima di
+    #    toccarla.
+    ore_vecchie = [vecchio_inizio + timedelta(hours=h) for h in range(durata)]
+    tolte = db.query(OraPrenotata).filter(
+        OraPrenotata.inizio.in_(ore_vecchie),
+        OraPrenotata.booking_id == prenotazione.id
+    ).delete(synchronize_session=False)
+    if tolte != durata:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="La prenotazione è cambiata nel frattempo (cancellata, spostata o iniziata): ricarica la lista."
+        )
+
+    # 2. La prenotazione, solo se è ancora confermata, ancora all'orario
+    #    letto e non ancora iniziata: un UPDATE condizionale legge l'ultimo
+    #    dato salvato, non la fotografia della transazione (REPEATABLE READ).
+    #    Un no-show segnato nel frattempo lascia le ore, che il passo 1 trova:
+    #    lo ferma questa condizione, e il rollback le rimette. "All'orario
+    #    letto" è una seconda guardia accanto al conteggio del passo 1: con ore
+    #    e orario coerenti il conteggio basta, e questa resta per il giorno in
+    #    cui non lo fossero.
+    spostate = db.query(Booking).filter(
+        Booking.id == prenotazione.id,
+        Booking.status == "confirmed",
+        Booking.start_time == vecchio_inizio,
+        Booking.start_time > ora_utc_naive()
+    ).update({Booking.start_time: nuovo_inizio, Booking.reminder_sent: False}, synchronize_session=False)
+    if spostate == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="La prenotazione è cambiata nel frattempo (cancellata, spostata o iniziata): ricarica la lista."
+        )
+
+    # 3. Le ore nuove, con la stessa riserva di create_booking: la chiave
+    #    primaria di ore_prenotate rifiuta un'ora già venduta, anche a un
+    #    cliente che l'ha presa negli ultimi millisecondi. Dopo il passo 2 e
+    #    mai prima: l'INSERT controlla la chiave esterna verso la prenotazione
+    #    con un lock condiviso, e l'UPDATE dovrebbe poi passarlo a esclusivo,
+    #    il caso di deadlock già visto in restituisci_credito_pacchetto
+    #    (82e-1). Un'ora che sta fra le vecchie e le nuove (18-20 spostata alle
+    #    19-21) è stata tolta al passo 1 e qui si rimette, nella stessa
+    #    transazione.
+    db.add_all([OraPrenotata(inizio=nuovo_inizio + timedelta(hours=h), booking_id=prenotazione.id)
+                for h in range(durata)])
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="L'orario è stato appena preso: scegline un altro.")
+
+    db.commit()
+    data_slot, ora_slot = formatta_data_ora_rome(nuovo_inizio)
+    return {"message": f"Sessione spostata al {data_slot} alle {ora_slot}."}
 
 # ─── AGGIORNA NOTE ADMIN ─────────────────────────────────────
 @router.patch("/prenotazioni/{booking_id}/note")

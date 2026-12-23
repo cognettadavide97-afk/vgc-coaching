@@ -49,8 +49,10 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   da 2 ore spostata può partire a ogni ora (18-20 → 19-21, caso frequente), mentre il sito resta a ogni 2 ore; email
   "Session rescheduled" al cliente con le due ore e i loro offset; promemoria che riparte; evento Google spostato, con
   avviso Discord se non riesce. Quattro pezzi: 79a fatto il 23/12, le ore libere per lo spostamento
-  (`GET /admin/prenotazioni/{id}/orari-liberi`); poi 79b il server sposta (prima le ore vecchie, poi la prenotazione,
-  poi le ore nuove, come le cancellazioni), 79c email e Google, 79d il pannello
+  (`GET /admin/prenotazioni/{id}/orari-liberi`); 79b fatto il 23/12, il server sposta
+  (`POST /admin/prenotazioni/{id}/sposta`: prima le ore vecchie, poi la prenotazione, poi le ore nuove, come le
+  cancellazioni), ancora senza evento Google né email, e nessuno lo chiama fino al 79d; poi 79c email e Google (con la
+  riga della procedura di ripristino per spostamenti e conversioni dopo il backup), 79d il pannello
 - [ ] 78 — Da osservare: la procedura di ripristino (voce 74) dice che sul piano Hobby i file su Drive sono l'unica
   copia, ma la documentazione di Railway non lo conferma. Guardare, senza toccare, se il servizio MySQL ha la scheda
   Backups: se c'è, aggiungere un backup di Railway prima dell'import (passo 8, `backup_service.py`)

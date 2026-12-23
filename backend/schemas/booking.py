@@ -1,8 +1,8 @@
 """Schemi Pydantic per le prenotazioni."""
 
-from pydantic import ConfigDict, BaseModel, Field, field_validator
+from pydantic import AfterValidator, ConfigDict, BaseModel, Field, field_validator
 from datetime import datetime, timezone
-from typing import Optional, Literal
+from typing import Annotated, Optional, Literal
 from backend.schemas.users import Categoria, NomeCliente, TestoLibero
 from backend.services.listino_service import SERVICE_LABELS
 
@@ -11,6 +11,32 @@ from backend.services.listino_service import SERVICE_LABELS
 # chiavi del listino, lette una volta all'import: un elenco scritto qui a
 # mano andrebbe tenuto allineato a quello.
 ServiceType = Literal[tuple(SERVICE_LABELS)]
+
+
+def _in_utc_naive(v: datetime) -> datetime:
+    """Porta l'orario in UTC naive, come nel database; rifiuta un orario senza fuso.
+
+    Un orario senza fuso ("2026-12-01T18:00") è ambiguo: ora italiana o
+    UTC? Gli orari di GET /disponibilita/ il fuso lo portano sempre.
+
+    Un orario ai bordi del calendario ("0001-01-01T00:00:00+01:00")
+    cade, in UTC, fuori dagli anni che Python sa rappresentare: la
+    conversione solleva OverflowError, che Pydantic non traduce in un
+    422 come fa con ValueError. Era un 500 (pezzo 9.1, voce 49).
+    """
+    if v.tzinfo is None:
+        raise ValueError("start_time must include a timezone offset")
+    try:
+        return v.astimezone(timezone.utc).replace(tzinfo=None)
+    except OverflowError:
+        raise ValueError("start_time is out of range")
+
+
+# L'inizio di una sessione come arriva da fuori, convertito in UTC naive qui,
+# al confine (CLAUDE.md, Orari). Un tipo solo per la prenotazione del cliente e
+# per lo spostamento del coach (voce 79b): due copie del controllo potevano
+# allontanarsi, e una senza il ramo dell'OverflowError tornava a dare un 500.
+OrarioConFuso = Annotated[datetime, AfterValidator(_in_utc_naive)]
 
 
 class BookingCreate(BaseModel):
@@ -37,7 +63,7 @@ class BookingCreate(BaseModel):
     # Obbligatorio dal pezzo 4.6b: prima una pagina vecchia poteva mandare
     # uno slot_id al suo posto. Oggi quel campo si ignora, come ogni campo
     # sconosciuto, e senza orario la richiesta riceve un 422.
-    start_time: datetime
+    start_time: OrarioConFuso
 
     # `Literal` e non `int`: le uniche durate a listino sono 1 e 2 ore
     # (TABELLA_PREZZI in backend/services/listino_service.py). Un valore
@@ -77,26 +103,6 @@ class BookingCreate(BaseModel):
             return v
         return v.strip() or None
 
-    @field_validator("start_time")
-    @classmethod
-    def in_utc_naive(cls, v: datetime) -> datetime:
-        """Porta l'orario in UTC naive, come nel database; rifiuta un orario senza fuso.
-
-        Un orario senza fuso ("2026-12-01T18:00") è ambiguo: ora italiana o
-        UTC? Gli orari di GET /disponibilita/ il fuso lo portano sempre.
-
-        Un orario ai bordi del calendario ("0001-01-01T00:00:00+01:00")
-        cade, in UTC, fuori dagli anni che Python sa rappresentare: la
-        conversione solleva OverflowError, che Pydantic non traduce in un
-        422 come fa con ValueError. Era un 500 (pezzo 9.1, voce 49).
-        """
-        if v.tzinfo is None:
-            raise ValueError("start_time must include a timezone offset")
-        try:
-            return v.astimezone(timezone.utc).replace(tzinfo=None)
-        except OverflowError:
-            raise ValueError("start_time is out of range")
-
 
 class BookingResponse(BaseModel):
     id: int
@@ -135,6 +141,15 @@ class ConversionePacchetto(BaseModel):
     invece di ricevere un 422.
     """
     package_id: int = Field(strict=True)
+
+
+class SpostamentoPrenotazione(BaseModel):
+    """Il nuovo inizio di una prenotazione spostata dal coach (voce 79b).
+
+    È uno degli `inizio` di GET /admin/prenotazioni/{id}/orari-liberi, in UTC
+    con l'offset, rimandato così com'è.
+    """
+    start_time: OrarioConFuso
 
 
 class BookingResponseStudente(BaseModel):
