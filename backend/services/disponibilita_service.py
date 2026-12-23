@@ -11,7 +11,8 @@ Dal pezzo 4.4 è la fonte delle ore che il sito pubblico mostra
 (`disponibilita_pubblica`) e la verifica di ogni prenotazione
 (`ora_prenotabile`). L'orario delle prenotazioni si legge dalla prenotazione
 stessa (pezzo 4.3). Dal 4.5 ne legge anche il pannello: la dashboard e
-l'anteprima settimanale (`anteprima_settimana`).
+l'anteprima settimanale (`anteprima_settimana`). Dalla voce 79 calcola anche
+le ore verso cui il coach può spostare una prenotazione (`orari_per_spostamento`).
 """
 
 from datetime import date, datetime, time, timedelta, timezone
@@ -104,7 +105,9 @@ def fine_orizzonte() -> datetime:
     return datetime.combine(primo_giorno_escluso, time.min, tzinfo=ROME_TZ).astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, list[datetime]]:
+def calcola_disponibilita(
+    db: Session, da: datetime, a: datetime, spostando: Booking | None = None
+) -> dict[int, list[datetime]]:
     """Gli inizi prenotabili fra `da` e `a` (UTC naive), per durata in ore.
 
     Restituisce {1: [...], 2: [...]}, liste ordinate di inizi in UTC naive.
@@ -117,6 +120,13 @@ def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, l
     Partire a metà (16-18) lascerebbe isolate le ore ai lati, difficili da
     vendere: è il motivo dei vecchi orari fissi 15 e 17, che però valevano
     solo per la regola 15-19 (voce 60).
+
+    Con `spostando` il calcolo è quello di uno spostamento deciso dal coach
+    (voce 79), con due differenze. La prenotazione che si sposta non occupa
+    le sue ore: senza, una sessione 18-20 non potrebbe diventare 19-21,
+    perché le 19-20 risulterebbero sue. E una sessione da 2 ore parte a ogni
+    ora (scelta A del 23/12): le ore che restano isolate le vede il coach,
+    che decide, e sul sito restano in vendita come sessioni da 1 ora.
 
     Se Google non risponde, `CalendarioNonRaggiungibile` passa al chiamante:
     nel dubbio non si offre nessun orario.
@@ -137,9 +147,29 @@ def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, l
     occupati = [
         (b.start_time, b.start_time + timedelta(hours=b.duration_hours))
         for b in prenotazioni
+        if spostando is None or b.id != spostando.id
     ]
 
-    occupati += leggi_eventi_calendario(da, fine_lettura)
+    impegni = list(leggi_eventi_calendario(da, fine_lettura))
+    if spostando is not None:
+        # Il suo evento Google si riconosce dall'orario: la lettura dà solo
+        # gli intervalli, non quale evento sono, e il sito crea l'evento con
+        # inizio e fine della prenotazione (crea_evento_calendario). Se ne
+        # toglie uno solo: un secondo impegno identico è del coach, e deve
+        # continuare a bloccare. Un evento che il coach ha spostato a mano
+        # non si riconosce, e resta un impegno come gli altri (un'ora offerta
+        # in meno). Il caso opposto: se la prenotazione non ha più il suo
+        # evento (creazione fallita, evento cancellato a mano) e il coach ha
+        # un impegno con lo stesso identico orario, quell'impegno si toglie
+        # come se fosse il suo, e può comparire un'ora che lo tocca. Legarlo a
+        # calendar_event_id non basterebbe: l'id resta anche quando l'evento
+        # è stato cancellato a mano, e manca quando il coach, dopo l'avviso
+        # di creazione fallita, l'evento l'ha rimesso a mano. L'elenco lo
+        # vede il coach, che conosce i suoi impegni.
+        suo_evento = (spostando.start_time, spostando.start_time + timedelta(hours=spostando.duration_hours))
+        if suo_evento in impegni:
+            impegni.remove(suo_evento)
+    occupati += impegni
 
     def libera(inizio: datetime) -> bool:
         fine = inizio + UN_ORA
@@ -149,6 +179,8 @@ def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, l
 
     # Insiemi: due regole sovrapposte nello stesso giorno non producono doppioni.
     da_un_ora, da_due_ore = set(), set()
+    # Il sito fa partire le sessioni da 2 ore ogni 2 ore, lo spostamento a ogni ora.
+    passo_due_ore = 1 if spostando is not None else 2
 
     giorno = primo_giorno
     while giorno <= ultimo_giorno:
@@ -162,7 +194,7 @@ def calcola_disponibilita(db: Session, da: datetime, a: datetime) -> dict[int, l
                 for inizio in ore:
                     if da <= inizio < a and libera(inizio):
                         da_un_ora.add(inizio)
-                for i in range(0, len(ore) - 1, 2):
+                for i in range(0, len(ore) - 1, passo_due_ore):
                     inizio = ore[i]
                     if da <= inizio < a and libera(inizio) and libera(ore[i + 1]):
                         da_due_ore.add(inizio)
@@ -176,7 +208,7 @@ def disponibilita_pubblica(db: Session) -> dict[int, list[datetime]]:
     return calcola_disponibilita(db, ora_utc_naive(), fine_orizzonte())
 
 
-def ora_prenotabile(db: Session, inizio: datetime, durata: int) -> bool:
+def ora_prenotabile(db: Session, inizio: datetime, durata: int, spostando: Booking | None = None) -> bool:
     """Indica se una sessione di `durata` ore può iniziare a `inizio` (UTC naive).
 
     È la stessa domanda dell'elenco pubblico, fatta su un solo orario: chi
@@ -187,11 +219,26 @@ def ora_prenotabile(db: Session, inizio: datetime, durata: int) -> bool:
     Non è la protezione contro due richieste simultanee sulla stessa ora:
     quella è la tabella ore_prenotate (models/ora_prenotata.py). Qui si
     risponde a "è in vendita?", là a "è già venduta?".
+
+    Con `spostando` la domanda è quella di uno spostamento (voce 79): vedi
+    calcola_disponibilita.
     """
     if inizio >= fine_orizzonte():
         return False
-    libere = calcola_disponibilita(db, inizio, inizio + timedelta(minutes=1))
+    libere = calcola_disponibilita(db, inizio, inizio + timedelta(minutes=1), spostando=spostando)
     return inizio in libere.get(durata, [])
+
+
+def orari_per_spostamento(db: Session, prenotazione: Booking) -> list[datetime]:
+    """Gli inizi verso cui il coach può spostare la prenotazione, in UTC naive (voce 79).
+
+    Stesse regole e stesso orizzonte del sito (decisione del 23/12), con le
+    differenze di uno spostamento (calcola_disponibilita, `spostando`), e
+    della stessa durata: cambiarla cambierebbe il prezzo. Senza l'inizio
+    attuale, che spostando la sessione risulta libero ma non sposterebbe nulla.
+    """
+    libere = calcola_disponibilita(db, ora_utc_naive(), fine_orizzonte(), spostando=prenotazione)
+    return [inizio for inizio in libere.get(prenotazione.duration_hours, []) if inizio != prenotazione.start_time]
 
 
 def anteprima_settimana(db: Session, lunedi: date) -> list[dict]:

@@ -1,7 +1,8 @@
-"""Gestione delle prenotazioni: elenco, stato, conversione in sessione del pacchetto, note interne ed export CSV."""
+"""Gestione delle prenotazioni: elenco, stato, conversione in pacchetto, spostamento, note interne ed export CSV."""
 
 import csv
 import io
+from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, contains_eager, joinedload
@@ -12,6 +13,8 @@ from backend.models.users import User
 from backend.schemas.booking import BookingStatoUpdate, BookingNoteUpdate, ConversionePacchetto
 from backend.routers.admin import get_admin
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
+from backend.services.calendar_service import CalendarioNonRaggiungibile
+from backend.services.disponibilita_service import orari_per_spostamento
 from backend.services.timezone_service import formatta_data_ora_rome, ora_utc_naive
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.pagination_service import pagina_e_offset, busta_paginazione
@@ -310,6 +313,68 @@ def converti_in_sessione_del_pacchetto(
 
     db.commit()
     return {"message": f"Sessione convertita: ora usa il pacchetto #{pacchetto.id}"}
+
+# ─── SPOSTAMENTO (voce 79) ───────────────────────────────────
+def _prenotazione_da_spostare(db: Session, booking_id: int) -> Booking:
+    """La prenotazione, se si può spostare: confermata e non ancora iniziata.
+
+    Una sessione iniziata conta già negli incassi del suo mese, e spostarla
+    riscriverebbe un mese già visto; una cancellata non ha più ore, una
+    no-show le ha perse. Lettura normale: serve a dare il messaggio. Lo
+    spostamento vero (79b) rifarà il controllo dentro la scrittura.
+    """
+    prenotazione = db.query(Booking).filter(Booking.id == booking_id).first()
+    if not prenotazione:
+        raise HTTPException(status_code=404, detail="Prenotazione non trovata")
+    if prenotazione.status != "confirmed":
+        stato = "cancellata" if prenotazione.status == "cancelled" else "segnata come no-show"
+        raise HTTPException(
+            status_code=409,
+            detail=f"La prenotazione è {stato}: si spostano solo quelle confermate."
+        )
+    if prenotazione.start_time <= ora_utc_naive():
+        raise HTTPException(
+            status_code=409,
+            detail="La sessione è già iniziata: si spostano solo le sessioni future."
+        )
+    return prenotazione
+
+
+@router.get("/prenotazioni/{booking_id}/orari-liberi")
+def orari_liberi_per_spostamento(
+    booking_id: int,
+    admin: str = Depends(get_admin),
+    db: Session = Depends(get_db)
+):
+    """Le ore verso cui si può spostare la prenotazione, per la finestra Sposta del pannello.
+
+    Le decide lo stesso calcolo del sito (orari_per_spostamento in
+    services/disponibilita_service.py), quindi il pannello non offre nulla
+    che lo spostamento poi rifiuterebbe, salvo un'ora presa nel frattempo.
+    Ogni orario arriva in due forme: `data` e `ora` in ora di Roma, da
+    mostrare come il resto del pannello, e `inizio` in UTC con l'offset
+    esplicito, da rimandare al server così com'è. Ricostruirlo nel browser
+    da data e ora italiane vorrebbe dire convertire fusi fuori da
+    timezone_service, e il giorno del cambio dell'ora legale un'ora
+    italiana può esistere due volte.
+
+    Google irraggiungibile è un 503, come per il sito e l'anteprima: senza
+    i suoi impegni l'elenco offrirebbe ore occupate.
+    """
+    prenotazione = _prenotazione_da_spostare(db, booking_id)
+    try:
+        inizi = orari_per_spostamento(db, prenotazione)
+    except CalendarioNonRaggiungibile:
+        raise HTTPException(status_code=503, detail="Google Calendar non raggiungibile")
+    orari = []
+    for inizio in inizi:
+        data_slot, ora_slot = formatta_data_ora_rome(inizio)
+        orari.append({
+            "inizio": inizio.replace(tzinfo=timezone.utc).isoformat(),
+            "data": data_slot,
+            "ora": ora_slot
+        })
+    return {"orari": orari}
 
 # ─── AGGIORNA NOTE ADMIN ─────────────────────────────────────
 @router.patch("/prenotazioni/{booking_id}/note")

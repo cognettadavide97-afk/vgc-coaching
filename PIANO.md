@@ -43,8 +43,14 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   (`email_service.py`, `invia_pacchetto_attivato`). Si chiude con l'osservazione
 - [ ] 79 — Priorità alta. Non esiste lo spostamento di una prenotazione: oggi si annulla e il cliente riprenota, e nel
   mezzo l'ora nuova può prenderla un altro. Lo spostamento deve riservare l'ora nuova e liberare la vecchia nella stessa
-  transazione (stessa riserva di `create_booking`) e spostare l'evento su Google Calendar. Prima decisione aperta: chi
-  sposta (A solo il coach dal pannello, consigliata; B anche il cliente dal sito). Chiesto il 18/12
+  transazione (stessa riserva di `create_booking`) e spostare l'evento su Google Calendar. Decisioni del 23/12: sposta
+  solo il coach dal pannello, solo prenotazioni confermate e future, con la stessa durata (pacchetto e prezzo restano);
+  l'ora nuova segue le regole del sito (orari, blocchi, altre prenotazioni, impegni Google, 14 giorni), ma una sessione
+  da 2 ore spostata può partire a ogni ora (18-20 → 19-21, caso frequente), mentre il sito resta a ogni 2 ore; email
+  "Session rescheduled" al cliente con le due ore e i loro offset; promemoria che riparte; evento Google spostato, con
+  avviso Discord se non riesce. Quattro pezzi: 79a fatto il 23/12, le ore libere per lo spostamento
+  (`GET /admin/prenotazioni/{id}/orari-liberi`); poi 79b il server sposta (prima le ore vecchie, poi la prenotazione,
+  poi le ore nuove, come le cancellazioni), 79c email e Google, 79d il pannello
 - [ ] 78 — Da osservare: la procedura di ripristino (voce 74) dice che sul piano Hobby i file su Drive sono l'unica
   copia, ma la documentazione di Railway non lo conferma. Guardare, senza toccare, se il servizio MySQL ha la scheda
   Backups: se c'è, aggiungere un backup di Railway prima dell'import (passo 8, `backup_service.py`)
