@@ -82,5 +82,12 @@ Nota (23/12, solo da sapere, non da correggere): fra le 23:00 e mezzanotte ora d
 mezzanotte" vale come un'ora che finisce prima di cominciare. In quella fascia anche la CI fallisce e Railway non
 pubblica: un push la sera si fa dopo mezzanotte, o si rilancia la CI dopo.
 
+Nota (23/12, solo da sapere, non da correggere): due cancellazioni simultanee della stessa sessione di un pacchetto
+(il coach dal pannello e il cliente dal sito nello stesso istante) restituiscono il credito due volte, e il cliente si
+ritrova una sessione in più, se il pacchetto ha almeno un'altra sessione usata (con quella sola, la guardia
+`sessioni_usate > 0` ferma il secondo -1). Entrambe leggono "confermata" con una SELECT normale, e il cambio di stato non è
+condizionale (`routers/booking.py`, `cancella_prenotazione_cliente`; `routers/admin/bookings.py`, `aggiorna_stato`,
+dove il commento "senza richieste concorrenti" non è più vero). Trovato dalla revisione dell'82e-1.
+
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
 Accorpati: 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.

@@ -42,6 +42,13 @@ I documenti cancellati il 2026-09-11, citati da alcuni commenti: `git show 2f912
 - `routers/admin/bookings.py` — le due guardie 409 prima di `libera_slot_prenotazione`: senza, una
   prenotazione cancellata tornerebbe attiva senza la sua ora in `ore_prenotate`, e con l'ora già presa
   da un altro cliente si avrebbero due prenotazioni alla stessa ora (B3, intervento 3; motivo aggiornato nel 4.6c).
+- `routers/admin/bookings.py` — `converti_in_sessione_del_pacchetto`: prima l'UPDATE condizionale sul pacchetto
+  (+1, non annullato, con sessioni rimaste), poi quello sulla prenotazione con `status='confirmed'`, `package_id`
+  vuoto e inizio futuro; con 0 righe in uno dei due, rollback di entrambi. Le letture iniziali danno i messaggi, e
+  sono l'unico controllo di cliente e durata, che non cambiano mai. Il pacchetto per primo mette la conversione in fila con `create_booking` e l'Annulla; senza
+  "confirmed" nella seconda condizione una cancellazione che ha già riletto con il suo lock
+  (`restituisci_credito_pacchetto`, 82e-1) lascerebbe il pacchetto su una prenotazione cancellata, con il
+  credito speso (82e-2, provato sul MySQL locale).
 - `services/booking_service.py` — l'id evento si azzera **solo** se Google conferma la cancellazione;
   le ore si liberano comunque (R5, intervento 7).
 - `services/booking_service.py` — `restituisci_credito_pacchetto`: quando la prenotazione letta dal chiamante è a

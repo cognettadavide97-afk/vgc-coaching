@@ -1,4 +1,4 @@
-"""Gestione delle prenotazioni: elenco, stato, note interne ed export CSV."""
+"""Gestione delle prenotazioni: elenco, stato, conversione in sessione del pacchetto, note interne ed export CSV."""
 
 import csv
 import io
@@ -7,11 +7,12 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, contains_eager, joinedload
 from backend.database import get_db
 from backend.models.booking import Booking
+from backend.models.package import Package
 from backend.models.users import User
-from backend.schemas.booking import BookingStatoUpdate, BookingNoteUpdate
+from backend.schemas.booking import BookingStatoUpdate, BookingNoteUpdate, ConversionePacchetto
 from backend.routers.admin import get_admin
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
-from backend.services.timezone_service import formatta_data_ora_rome
+from backend.services.timezone_service import formatta_data_ora_rome, ora_utc_naive
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.pagination_service import pagina_e_offset, busta_paginazione
 from typing import Optional
@@ -56,6 +57,9 @@ def get_prenotazioni(
         .limit(per_pagina) \
         .all()
 
+    # Una volta sola per tutta la pagina: ogni riga si confronta con lo
+    # stesso istante.
+    adesso = ora_utc_naive()
     risultato = []
     for p in prenotazioni:
         data_slot, ora_slot = formatta_data_ora_rome(p.start_time)
@@ -73,6 +77,11 @@ def get_prenotazioni(
                 "data": data_slot,
                 "ora": ora_slot
             },
+            # Voce 82e-2: la sessione non è ancora iniziata. Serve al pannello
+            # per mostrare Converti solo dove ha senso (82e-3); il confronto
+            # si fa qui, dove l'orario è in UTC, e non nel browser, che ha solo
+            # data e ora di Roma formattate.
+            "futura": p.start_time > adesso,
             "servizio": p.service_type,
             "durata_ore": p.duration_hours,
             "prezzo_euro": p.price_cents / 100,
@@ -170,6 +179,137 @@ def aggiorna_stato(
 
     db.commit()
     return {"message": f"Stato aggiornato a {dati.nuovo_stato}"}
+
+# ─── CONVERSIONE IN SESSIONE DEL PACCHETTO (voce 82e-2) ──────
+def _ore(n: int) -> str:
+    return "1 ora" if n == 1 else f"{n} ore"
+
+
+@router.post("/prenotazioni/{booking_id}/converti")
+def converti_in_sessione_del_pacchetto(
+    booking_id: int,
+    dati: ConversionePacchetto,
+    admin: str = Depends(get_admin),
+    db: Session = Depends(get_db)
+):
+    """Fa diventare una prenotazione a prezzo pieno una sessione di un pacchetto del cliente.
+
+    Il caso: il cliente prenota pagando a parte e poi compra un pacchetto che
+    doveva coprire anche quella sessione. Senza conversione la sessione
+    contava due volte negli incassi (prezzo pieno più pacchetto) e il
+    contatore del pacchetto non scendeva. Il prezzo va a zero e il pacchetto
+    scala una sessione, come se fosse nata col pacchetto; ore vendute ed
+    evento sul calendario restano quelli, perché l'orario non cambia.
+
+    Solo sessioni confermate e future (decisione del 23/12): una sessione
+    futura non conta ancora negli incassi, e convertita conterà zero quando
+    si svolge, senza toccare i mesi già visti. Nessuna email al cliente: la
+    conversione nasce da un accordo privato col coach, come l'Annulla.
+    """
+    # I controlli che seguono leggono con SELECT normali. Per ciò che può
+    # cambiare (stato, pacchetto e inizio della prenotazione; annullamento e
+    # sessioni rimaste del pacchetto) servono solo a dare un messaggio
+    # chiaro, e a decidere davvero sono le condizioni dentro le due scritture
+    # più sotto: su MySQL (REPEATABLE READ) queste letture vedono la
+    # fotografia della transazione, e un Annulla o una cancellazione salvati
+    # nel frattempo non li vedrebbero. Cliente e durata invece si
+    # controllano solo qui, perché non cambiano mai: toglierli lascerebbe
+    # spendere il credito di un altro cliente, o di un'altra durata.
+    prenotazione = db.query(Booking).filter(Booking.id == booking_id).first()
+    if not prenotazione:
+        raise HTTPException(status_code=404, detail="Prenotazione non trovata")
+    if prenotazione.status != "confirmed":
+        stato = "cancellata" if prenotazione.status == "cancelled" else "segnata come no-show"
+        raise HTTPException(
+            status_code=409,
+            detail=f"La prenotazione è {stato}: si convertono solo quelle confermate."
+        )
+    if prenotazione.package_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La sessione è già del pacchetto #{prenotazione.package_id}: ricarica la lista."
+        )
+    # "Futura" vuol dire non ancora iniziata, come per la cancellazione del
+    # cliente: una sessione iniziata conta già negli incassi del suo mese.
+    if prenotazione.start_time <= ora_utc_naive():
+        raise HTTPException(
+            status_code=409,
+            detail="La sessione è già iniziata: si convertono solo le sessioni future."
+        )
+
+    pacchetto = db.query(Package).filter(Package.id == dati.package_id).first()
+    if not pacchetto:
+        raise HTTPException(status_code=404, detail="Pacchetto non trovato")
+    # 400 e non 409: cliente e durata di un pacchetto non cambiano mai, quindi
+    # una scelta così non sarebbe stata valida nemmeno con la lista fresca.
+    if pacchetto.user_id != prenotazione.user_id:
+        raise HTTPException(status_code=400, detail="Il pacchetto è di un altro cliente.")
+    # La regola di create_booking: un credito vale una sessione della durata
+    # del pacchetto. Una sessione da 1 ora su un credito da 2 farebbe perdere
+    # al cliente un'ora pagata senza che se ne accorga.
+    if pacchetto.durata_sessione_ore != prenotazione.duration_hours:
+        raise HTTPException(
+            status_code=400,
+            detail=f"La sessione dura {_ore(prenotazione.duration_hours)} e il pacchetto ha sessioni "
+                   f"da {_ore(pacchetto.durata_sessione_ore)}."
+        )
+    if pacchetto.annullato_at is not None:
+        raise HTTPException(status_code=409, detail="Il pacchetto è annullato: ricarica la lista.")
+    if pacchetto.sessioni_usate >= pacchetto.sessioni_totali:
+        raise HTTPException(status_code=409, detail="Il pacchetto non ha più sessioni da usare: ricarica la lista.")
+
+    # Prima scrittura: il credito, con lo stesso UPDATE condizionale con cui
+    # create_booking lo riserva (pacchetto non annullato e con sessioni
+    # rimaste). Viene prima della prenotazione per lo stesso motivo per cui
+    # create_booking e l'Annulla cominciano dalla riga del pacchetto: così le
+    # tre operazioni si mettono in fila sullo stesso lock e nessuna prende i
+    # lock in ordine inverso a un'altra. Un Annulla salvato nel frattempo, o
+    # una prenotazione che ha preso l'ultimo credito, fanno trovare 0 righe.
+    # Cliente e durata non stanno nella condizione: non cambiano mai, e li
+    # ha già controllati la lettura qui sopra.
+    scalati = db.query(Package).filter(
+        Package.id == pacchetto.id,
+        Package.sessioni_usate < Package.sessioni_totali,
+        Package.annullato_at.is_(None)
+    ).update({Package.sessioni_usate: Package.sessioni_usate + 1}, synchronize_session=False)
+    if scalati == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Il pacchetto è cambiato nel frattempo (annullato o esaurito): ricarica la lista."
+        )
+
+    # Seconda scrittura: la prenotazione, solo se è ancora confermata, senza
+    # pacchetto e futura. Copre il doppio clic e le due schede (la seconda
+    # trova il pacchetto già agganciato), la cancellazione del cliente e
+    # l'inizio della sessione arrivati nel frattempo. Con 0 righe torna
+    # indietro tutto, compreso il +1 appena scritto, che salvato lascerebbe
+    # speso un credito per una sessione che non lo usa. Il rollback
+    # esplicito, come in create_booking, libera subito il lock sul pacchetto.
+    #
+    # "confirmed" e "package_id vuoto" sono anche il patto con
+    # restituisci_credito_pacchetto (services/booking_service.py, 82e-1):
+    # una cancellazione che ha già riletto la prenotazione con il suo lock
+    # e l'ha trovata senza pacchetto fa aspettare questo UPDATE, e dopo il
+    # suo commit la prenotazione è cancellata. Senza "confirmed" qui il
+    # pacchetto finirebbe su una prenotazione cancellata, con il credito
+    # speso e mai restituito.
+    convertite = db.query(Booking).filter(
+        Booking.id == prenotazione.id,
+        Booking.status == "confirmed",
+        Booking.package_id.is_(None),
+        Booking.start_time > ora_utc_naive()
+    ).update({Booking.package_id: pacchetto.id, Booking.price_cents: 0}, synchronize_session=False)
+    if convertite == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="La prenotazione è cambiata nel frattempo (cancellata, già convertita o iniziata): "
+                   "ricarica la lista."
+        )
+
+    db.commit()
+    return {"message": f"Sessione convertita: ora usa il pacchetto #{pacchetto.id}"}
 
 # ─── AGGIORNA NOTE ADMIN ─────────────────────────────────────
 @router.patch("/prenotazioni/{booking_id}/note")

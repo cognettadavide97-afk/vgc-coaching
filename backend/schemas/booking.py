@@ -127,6 +127,16 @@ class BookingNoteUpdate(BaseModel):
     note: str
 
 
+class ConversionePacchetto(BaseModel):
+    """Il pacchetto in cui il coach converte una prenotazione a prezzo pieno (voce 82e-2).
+
+    strict=True: senza, Pydantic accetterebbe anche "5", 5.0 e true (che
+    vale 1), e un errore del pannello sceglierebbe un pacchetto a caso
+    invece di ricevere un 422.
+    """
+    package_id: int = Field(strict=True)
+
+
 class BookingResponseStudente(BaseModel):
     """Vista della prenotazione destinata allo studente.
 

@@ -92,9 +92,10 @@ def restituisci_credito_pacchetto(prenotazione: Booking, db: Session):
         # lock sulla prenotazione prima di quello sul pacchetto si
         # incrocerebbe con l'Annulla, che li prende in ordine inverso. Quando
         # la rilettura trova un pacchetto, qui l'ordine è proprio quello:
-        # l'incrocio resta possibile solo se il coach annulla quel pacchetto
-        # negli stessi millisecondi in cui il cliente cancella una sessione
-        # appena convertita. MySQL annulla allora una delle due per intero
+        # l'incrocio resta possibile solo se, negli stessi millisecondi in cui
+        # il cliente cancella una sessione appena convertita, il coach annulla
+        # quel pacchetto o converte di nuovo la stessa sessione (doppio clic,
+        # due schede). MySQL annulla allora una delle due per intero
         # (1213, un 500, nessun credito toccato; se a perdere è la
         # cancellazione, l'evento su Google è già stato tolto). Troppo raro
         # per complicare l'ordine dei lock: il pacchetto si conosce solo
