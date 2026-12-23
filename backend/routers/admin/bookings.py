@@ -21,7 +21,7 @@ from backend.services.calendar_service import CalendarioNonRaggiungibile, sposta
 from backend.services.discord_service import invia_alert_sistema
 from backend.services.disponibilita_service import ora_prenotabile, orari_per_spostamento
 from backend.services.email_service import invia_spostamento_cliente
-from backend.services.timezone_service import formatta_data_ora_rome, ora_rome_con_offset, ora_utc_naive
+from backend.services.timezone_service import formatta_data_ora_rome, ora_rome_con_offset, ora_utc_naive, utc_to_rome
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.pagination_service import pagina_e_offset, busta_paginazione
 from typing import Optional
@@ -358,9 +358,10 @@ def orari_liberi_per_spostamento(
     Le decide lo stesso calcolo del sito (orari_per_spostamento in
     services/disponibilita_service.py), quindi il pannello non offre nulla
     che lo spostamento poi rifiuterebbe, salvo un'ora presa nel frattempo.
-    Ogni orario arriva in due forme: `data` e `ora` in ora di Roma, da
-    mostrare come il resto del pannello, e `inizio` in UTC con l'offset
-    esplicito, da rimandare al server così com'è. Ricostruirlo nel browser
+    Ogni orario arriva in due forme: `data`, `ora` e `giorno_settimana`
+    (0 = lunedì, come nell'anteprima) in ora di Roma, da mostrare come il
+    resto del pannello, e `inizio` in UTC con l'offset esplicito, da
+    rimandare al server così com'è. Ricostruirlo nel browser
     da data e ora italiane vorrebbe dire convertire fusi fuori da
     timezone_service, e il giorno del cambio dell'ora legale un'ora
     italiana può esistere due volte.
@@ -379,7 +380,8 @@ def orari_liberi_per_spostamento(
         orari.append({
             "inizio": inizio.replace(tzinfo=timezone.utc).isoformat(),
             "data": data_slot,
-            "ora": ora_slot
+            "ora": ora_slot,
+            "giorno_settimana": utc_to_rome(inizio).weekday()
         })
     return {"orari": orari}
 
@@ -566,8 +568,9 @@ def sposta_prenotazione(
     # schede, il secondo partito mentre il primo aspetta ancora email e
     # Google. Se la patch del secondo arriva a Google per prima, l'evento
     # resta all'ora del primo senza avviso, mentre database ed email al
-    # cliente hanno l'ora giusta. Il pannello blocca il bottone durante
-    # l'attesa (79d), quindi serve una seconda scheda.
+    # cliente hanno l'ora giusta. Il pannello non fa partire un secondo
+    # spostamento finché il primo non ha risposto (79d), quindi serve una
+    # seconda scheda.
     if not sposta_evento_calendario(
         event_id=event_id, data_slot=data_nuova, ora_slot=ora_nuova,
         durata_ore=durata, riferimento=riferimento

@@ -198,8 +198,9 @@ def test_una_sessione_da_un_ora_si_sposta_alle_ore_da_un_ora(db, adesso_lunedi, 
 
 def test_il_pannello_riceve_gli_orari_in_ora_italiana_e_in_utc_esplicito(db, adesso_lunedi, client):
     """L'ora attuale della sessione non compare: spostarla lì non cambierebbe nulla.
-    `inizio` è l'orario da rimandare al server, con l'offset; data e ora sono
-    quelle da mostrare, in ora di Roma come il resto del pannello."""
+    `inizio` è l'orario da rimandare al server, con l'offset; data, ora e
+    giorno della settimana (0 = lunedì, come nell'anteprima) sono quelli da
+    mostrare, in ora di Roma come il resto del pannello."""
     _regola_martedi_18_22(db)
     sessione = _prenotazione(db, 18)
 
@@ -207,9 +208,22 @@ def test_il_pannello_riceve_gli_orari_in_ora_italiana_e_in_utc_esplicito(db, ade
 
     assert res.status_code == 200, res.text
     assert res.json() == {"orari": [
-        {"inizio": "2030-07-16T17:00:00+00:00", "data": "16/07/2030", "ora": "19:00"},
-        {"inizio": "2030-07-16T18:00:00+00:00", "data": "16/07/2030", "ora": "20:00"},
+        {"inizio": "2030-07-16T17:00:00+00:00", "data": "16/07/2030", "ora": "19:00", "giorno_settimana": 1},
+        {"inizio": "2030-07-16T18:00:00+00:00", "data": "16/07/2030", "ora": "20:00", "giorno_settimana": 1},
     ]}
+
+
+def test_il_giorno_della_settimana_e_quello_italiano(db, adesso_lunedi, client):
+    """Le 00:00 italiane di mercoledì sono ancora martedì in UTC (22:00): il
+    giorno si prende dall'ora di Roma, come data e ora."""
+    db.add(AvailabilityRule(giorno_settimana=2, ora_inizio=time(0), ora_fine=time(2), durata_slot_ore=1))
+    db.commit()
+    sessione = _prenotazione(db, 18, durata=1)
+
+    [prima, *_] = _orari(client, sessione.id).json()["orari"]
+
+    assert (prima["inizio"], prima["data"], prima["ora"], prima["giorno_settimana"]) == (
+        "2030-07-16T22:00:00+00:00", "17/07/2030", "00:00", 2)
 
 
 def test_l_elenco_si_ferma_all_orizzonte_del_sito(db, adesso_lunedi, client, monkeypatch):

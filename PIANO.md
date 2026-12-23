@@ -5,7 +5,7 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 18/12):
-- [ ] 82 — Priorità alta, comprende la 79. Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa
+- [ ] 82 — Priorità alta. Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa
   completa del 18/12 nel commit che annota questa voce). Tre cose che dovrebbero essere legate sono separate: la
   richiesta (salvata dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
   alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
@@ -33,29 +33,22 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   futura e a prezzo pieno in sessione del pacchetto (Prenotazioni → 🎁 Converti): prezzo a zero e una sessione
   scalata, pacchetto dello stesso cliente e della stessa durata scelto dal coach, nessuna email; le sessioni già svolte
   restano a prezzo pieno (decisione del 23/12); la cancellazione rilegge il pacchetto con un lock (5b2a966, c117623,
-  82e-3). Poi: spostamento (79);
+  82e-3). Fatto il 23/12: spostamento (era la voce 79), solo dal pannello (Prenotazioni → 🕒 Sposta) per le
+  prenotazioni confermate e future, verso le ore libere secondo le regole del sito (una sessione da 2 ore può partire a
+  ogni ora: 18-20 → 19-21), ore vecchie e nuove nella stessa transazione, durata, prezzo e pacchetto invariati,
+  promemoria che riparte, email "Session rescheduled" al cliente, stesso evento Google spostato con avviso Discord se
+  non riesce (98e6ed9, ce0d72f, 90d91bf, 79d). Poi:
   82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
   mesi, da decidere insieme con una regola commerciale (sito ed email oggi non parlano di scadenze; rischio concreto
   dal 2028 circa)
-- [ ] 81 — Da osservare: l'email di attivazione del pacchetto (voce 80, a46b825, online dal 18/12) non è ancora partita
-  dal vivo. Alla prima assegnazione da Clienti → 🎁 Pacchetto o da Richieste → Attiva, nei Deploy Logs: "Email di attivazione pacchetto inviata
+- [ ] 81 — Da osservare: due invii non ancora partiti dal vivo. L'email di attivazione del pacchetto (voce 80, a46b825,
+  online dal 18/12): alla prima assegnazione da Clienti → 🎁 Pacchetto o da Richieste → Attiva, nei Deploy Logs: "Email di attivazione pacchetto inviata
   (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
-  (`email_service.py`, `invia_pacchetto_attivato`). Si chiude con l'osservazione
-- [ ] 79 — Priorità alta. Non esiste lo spostamento di una prenotazione: oggi si annulla e il cliente riprenota, e nel
-  mezzo l'ora nuova può prenderla un altro. Lo spostamento deve riservare l'ora nuova e liberare la vecchia nella stessa
-  transazione (stessa riserva di `create_booking`) e spostare l'evento su Google Calendar. Decisioni del 23/12: sposta
-  solo il coach dal pannello, solo prenotazioni confermate e future, con la stessa durata (pacchetto e prezzo restano);
-  l'ora nuova segue le regole del sito (orari, blocchi, altre prenotazioni, impegni Google, 14 giorni), ma una sessione
-  da 2 ore spostata può partire a ogni ora (18-20 → 19-21, caso frequente), mentre il sito resta a ogni 2 ore; email
-  "Session rescheduled" al cliente con le due ore e i loro offset; promemoria che riparte; evento Google spostato, con
-  avviso Discord se non riesce. Quattro pezzi: 79a fatto il 23/12, le ore libere per lo spostamento
-  (`GET /admin/prenotazioni/{id}/orari-liberi`); 79b fatto il 23/12, il server sposta
-  (`POST /admin/prenotazioni/{id}/sposta`: prima le ore vecchie, poi la prenotazione, poi le ore nuove, come le
-  cancellazioni), e nessuno lo chiama fino al 79d; 79c fatto il 23/12, dopo il salvataggio l'email al cliente e la
-  patch dello stesso evento Google, con avviso Discord e frase nella risposta se l'evento non si sposta o non c'è
-  (niente email né avviso se intanto la prenotazione è stata cancellata), e la procedura di ripristino che ricopia dal
-  database di prima spostamenti, conversioni e contatori dei pacchetti cambiati dopo il backup (passi 6, 9, 11); poi
-  79d il pannello, con il bottone bloccato durante l'attesa
+  (`email_service.py`, `invia_pacchetto_attivato`). Lo spostamento (79d, online dal 23/12): al primo 🕒 Sposta, nei
+  Deploy Logs "Email di spostamento inviata (prenotazione N)" ed "Evento spostato (prenotazione N)", e in agenda
+  l'evento all'ora nuova con titolo e promemoria di prima. Un errore dell'evento arriva anche come avviso Discord e
+  frase nel messaggio del pannello; un errore dell'email solo nei Deploy Logs, "Errore invio email di spostamento
+  (prenotazione N)", con il messaggio del pannello uguale a un successo. Si chiude con le due osservazioni
 - [ ] 78 — Da osservare: la procedura di ripristino (voce 74) dice che sul piano Hobby i file su Drive sono l'unica
   copia, ma la documentazione di Railway non lo conferma. Guardare, senza toccare, se il servizio MySQL ha la scheda
   Backups: se c'è, aggiungere un backup di Railway prima dell'import (passo 8, `backup_service.py`)

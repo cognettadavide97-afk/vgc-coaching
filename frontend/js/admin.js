@@ -80,6 +80,10 @@ function gestisciAzionePrenotazione(e) {
         aggiornaStato(id, 'cancelled');
     }
     else if (btn.dataset.azione === 'noshow') aggiornaStato(id, 'no_show');
+    else if (btn.dataset.azione === 'sposta') {
+        const p = prenotazioniPerId[id];
+        if (p) apriSposta(p);
+    }
     else if (btn.dataset.azione === 'converti') {
         const p = prenotazioniPerId[id];
         if (p) apriConverti(p);
@@ -533,6 +537,12 @@ async function caricaPrenotazioni(pagina = 1) {
                                         🚫 No-show
                                     </button>
                                 ` : ''}
+                                ${p.stato === 'confirmed' && p.futura ? `
+                                    <button class="action-btn action-note"
+                                        data-azione="sposta" data-id="${p.id}">
+                                        🕒 Sposta
+                                    </button>
+                                ` : ''}
                                 ${p.stato === 'confirmed' && p.futura && !p.pacchetto ? `
                                     <button class="action-btn action-note"
                                         data-azione="converti" data-id="${p.id}">
@@ -730,6 +740,159 @@ async function confermaConverti(p, btn) {
 
 function chiudiConverti() {
     const overlay = document.getElementById('converti-modal-overlay');
+    if (overlay) overlay.style.display = 'none';
+}
+
+// ─── SPOSTAMENTO DI UNA PRENOTAZIONE (voce 79d) ──────────────
+// Il bottone c'è sulle prenotazioni confermate e future, le sole che il
+// server sposta (POST /admin/prenotazioni/{id}/sposta, 79b), e lui
+// ricontrolla tutto alla conferma. La finestra offre solo le ore che il
+// server dà per libere (GET .../orari-liberi, 79a): le regole del sito, con
+// le partenze a ogni ora anche per le sessioni da 2 ore. Ogni ora arriva
+// già in ora di Roma per l'etichetta, e con `inizio` in UTC da rimandare
+// così com'è: il pannello non converte fusi.
+//
+// Due variabili tengono l'ordine fra i clic. `aperturaSposta` conta le
+// aperture: l'elenco può metterci qualche secondo (il server legge Google
+// Calendar), e se intanto il coach clicca Sposta su un'altra riga deve
+// vincere l'ultimo clic, non la risposta arrivata per ultima.
+// `spostamentoInCorso` vale finché il server non ha risposto alla conferma:
+// la finestra copre la lista al mouse, ma da tastiera un bottone Sposta resta
+// raggiungibile, e un secondo spostamento partito in quell'attesa potrebbe
+// arrivare a Google prima del primo (caso accettato nel 79c solo con due
+// schede, vedi sposta_prenotazione).
+let aperturaSposta = 0;
+let spostamentoInCorso = false;
+
+async function apriSposta(p) {
+    if (spostamentoInCorso) {
+        alert('Uno spostamento è ancora in corso: aspetta la sua risposta.');
+        return;
+    }
+    const apertura = ++aperturaSposta;
+    let orari;
+    try {
+        const res = await chiamaApi(`/admin/prenotazioni/${p.id}/orari-liberi`);
+        orari = (await res.json()).orari;
+        if (apertura !== aperturaSposta || spostamentoInCorso) return;
+    } catch (errore) {
+        // 409: la sessione è stata cancellata o è iniziata dopo l'ultima
+        // lettura della lista, che ricaricata lo mostra. 503: Google non
+        // risponde, e senza i suoi impegni l'elenco offrirebbe ore occupate.
+        alert(errore.message);
+        if (errore.status === 409) caricaPrenotazioni(paginaCorrente.prenotazioni);
+        return;
+    }
+
+    let overlay = document.getElementById('sposta-modal-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'sposta-modal-overlay';
+        overlay.className = 'modal-overlay';
+        document.body.appendChild(overlay);
+    }
+
+    // Nome, date e ore passano da escapeHtml; id, durate e giorni della
+    // settimana sono numeri del server.
+    const sessione = `${escapeHtml(p.slot.data)} alle ${escapeHtml(p.slot.ora)} — ${oreDurata(p.durata_ore)}`;
+
+    if (!orari.length) {
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <h3>🕒 Sposta la sessione — ${escapeHtml(p.cliente.nome)}</h3>
+                <p style="font-size: 0.9rem; margin-bottom: 0.75rem;">Sessione del ${sessione}</p>
+                <p style="font-size: 0.9rem; margin-bottom: 1rem;">
+                    Nessuna ora libera per una sessione di ${oreDurata(p.durata_ore)} nei giorni prenotabili: controlla gli orari di disponibilità, i blocchi e gli impegni su Google Calendar.
+                </p>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="chiudiSposta()">Chiudi</button>
+                </div>
+            </div>
+        `;
+        overlay.style.display = 'flex';
+        return;
+    }
+
+    // Un gruppo per giorno, nell'ordine del server, che è cronologico. Il
+    // valore di ogni opzione è la sua posizione nell'elenco e non l'orario:
+    // alla conferma si rimanda `inizio` così come è arrivato. Nessuna ora è
+    // scelta in partenza, così il coach non sposta alla prima per distrazione.
+    const giorni = [];
+    orari.forEach((o, i) => {
+        const ultimo = giorni[giorni.length - 1];
+        if (ultimo && ultimo.data === o.data) ultimo.ore.push(i);
+        else giorni.push({ data: o.data, giorno: o.giorno_settimana, ore: [i] });
+    });
+    overlay.innerHTML = `
+        <div class="modal-card">
+            <h3>🕒 Sposta la sessione — ${escapeHtml(p.cliente.nome)}</h3>
+            <p style="font-size: 0.9rem; margin-bottom: 0.75rem;">Sessione del ${sessione}</p>
+            <label for="sposta-orario" style="font-size: 0.9rem; font-weight: 600;">Nuovo orario (ora italiana)</label>
+            <select id="sposta-orario"
+                style="padding: 0.5rem; border: 1.5px solid #ddd; border-radius: 8px; margin: 0.25rem 0 0.75rem;">
+                <option value="" selected disabled>Scegli l'orario</option>
+                ${giorni.map(g => `
+                    <optgroup label="${GIORNI_SETTIMANA[g.giorno]} ${escapeHtml(g.data)}">
+                        ${g.ore.map(i => `<option value="${i}">${escapeHtml(orari[i].ora)}</option>`).join('')}
+                    </optgroup>
+                `).join('')}
+            </select>
+            <p style="font-size: 0.85rem; color: #888; margin-bottom: 1rem;">
+                Il cliente riceve un'email con l'ora vecchia e la nuova, l'evento su Google Calendar si sposta e il promemoria riparte. Durata, prezzo e pacchetto restano gli stessi.
+            </p>
+            <div class="modal-actions">
+                <button class="btn-secondary" id="sposta-chiudi" onclick="chiudiSposta()">Chiudi</button>
+                <button class="btn-primary" id="sposta-conferma">Conferma spostamento</button>
+            </div>
+        </div>
+    `;
+    // La prenotazione e l'elenco arrivano alla conferma via JavaScript, non
+    // da un attributo HTML: come in apriConverti.
+    const conferma = overlay.querySelector('#sposta-conferma');
+    const chiudi = overlay.querySelector('#sposta-chiudi');
+    conferma.addEventListener('click', () => confermaSposta(p, orari, conferma, chiudi));
+    overlay.style.display = 'flex';
+}
+
+async function confermaSposta(p, orari, conferma, chiudi) {
+    const scelta = document.getElementById('sposta-orario').value;
+    if (scelta === '') {
+        alert("Scegli l'orario nuovo.");
+        return;
+    }
+    // Durante la chiamata la finestra non si riconferma e non si chiude, e
+    // apriSposta non ne apre un'altra (spostamentoInCorso): dalla stessa
+    // scheda non parte un secondo spostamento mentre il server manda l'email
+    // e sposta l'evento. Arrivato a Google prima del primo, lascerebbe
+    // l'evento all'ora sbagliata (caso accettato nel 79c, vedi
+    // sposta_prenotazione). Dal doppio clic protegge comunque il server: il
+    // secondo spostamento trova le ore già cambiate e riceve un rifiuto.
+    conferma.disabled = true;
+    chiudi.disabled = true;
+    spostamentoInCorso = true;
+    let messaggio;
+    try {
+        const res = await chiamaApi(`/admin/prenotazioni/${p.id}/sposta`, {
+            method: 'POST',
+            body: JSON.stringify({ start_time: orari[Number(scelta)].inizio })
+        });
+        // Il messaggio del server dice anche se l'evento Google non si è
+        // spostato o manca: il coach deve leggerlo, non solo "fatto".
+        messaggio = (await res.json()).message;
+    } catch (errore) {
+        // Un rifiuto vuol dire quasi sempre che lista o elenco erano vecchi
+        // (sessione cancellata o iniziata, ora presa da un altro): la lista
+        // ricaricata mostra lo stato vero, e la finestra riaperta le ore vere.
+        messaggio = errore.message;
+    }
+    spostamentoInCorso = false;
+    chiudiSposta();
+    alert(messaggio);
+    caricaPrenotazioni(paginaCorrente.prenotazioni);
+}
+
+function chiudiSposta() {
+    const overlay = document.getElementById('sposta-modal-overlay');
     if (overlay) overlay.style.display = 'none';
 }
 
