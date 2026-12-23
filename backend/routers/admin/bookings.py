@@ -12,6 +12,7 @@ from backend.schemas.booking import BookingStatoUpdate, BookingNoteUpdate
 from backend.routers.admin import get_admin
 from backend.services.booking_service import libera_slot_prenotazione, restituisci_credito_pacchetto
 from backend.services.timezone_service import formatta_data_ora_rome
+from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.pagination_service import pagina_e_offset, busta_paginazione
 from typing import Optional
 
@@ -37,9 +38,11 @@ def get_prenotazioni(
     # riga per riga nel ciclo: contains_eager glielo fa riusare. La
     # recensione usa joinedload perché è opzionale e non è nel join.
     # L'orario sta sulla prenotazione: lo slot non serve.
+    # Il pacchetto (voce 82d), opzionale come la recensione: joinedload.
     query = db.query(Booking).join(User).options(
         contains_eager(Booking.user),
-        joinedload(Booking.review)
+        joinedload(Booking.review),
+        joinedload(Booking.package)
     )
 
     if stato:
@@ -73,6 +76,14 @@ def get_prenotazioni(
             "servizio": p.service_type,
             "durata_ore": p.duration_hours,
             "prezzo_euro": p.price_cents / 100,
+            # Voce 82d: una sessione pagata col pacchetto costa zero, e senza
+            # questo il pannello mostrava solo "€0.00". None per le sessioni
+            # a prezzo pieno. Il nome lo trova il pannello dal listino.
+            "pacchetto": {
+                "id": p.package.id,
+                "tipo": p.package.tipo,
+                "annullato": p.package.annullato_at is not None
+            } if p.package else None,
             "vod_link": p.vod_link,
             "replay_code": p.replay_code,
             "note_cliente": p.note_cliente,
@@ -204,7 +215,8 @@ def export_csv(
     Deliberatamente non paginato: un export parziale non servirebbe.
     """
     prenotazioni = db.query(Booking).join(User).options(
-        contains_eager(Booking.user)
+        contains_eager(Booking.user),
+        joinedload(Booking.package)
     ).all()
 
     # Il CSV viene costruito in memoria e spedito subito: non serve
@@ -216,7 +228,7 @@ def export_csv(
     writer.writerow([
         "ID", "Stato", "Nome Cliente", "Email",
         "Categoria", "Servizio", "Data", "Ora",
-        "Durata (ore)", "Prezzo (€)",
+        "Durata (ore)", "Prezzo (€)", "Pacchetto",
         "Note Cliente", "Note Admin", "Creata il"
     ])
 
@@ -234,6 +246,11 @@ def export_csv(
             ora_slot,
             p.duration_hours,
             p.price_cents / 100,
+            # Voce 82d: di quale pacchetto è la sessione, vuoto se a prezzo
+            # pieno. Nome dal listino; un tipo uscito dal listino resta la
+            # chiave grezza invece di un errore.
+            f"{CATALOGO_PACCHETTI.get(p.package.tipo, {}).get('nome', p.package.tipo)} #{p.package.id}"
+            if p.package else "",
             p.note_cliente or "",
             p.note_admin or "",
             " ".join(formatta_data_ora_rome(p.created_at))

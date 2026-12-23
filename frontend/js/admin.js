@@ -506,7 +506,10 @@ async function caricaPrenotazioni(pagina = 1) {
                             <td>${escapeHtml(nomeServizio(p.servizio))}</td>
                             <td>${p.slot.data} ${p.slot.ora}</td>
                             <td>${p.durata_ore}h</td>
-                            <td>€${p.prezzo_euro.toFixed(2)}</td>
+                            <td>
+                                €${p.prezzo_euro.toFixed(2)}
+                                ${p.pacchetto ? `<br><small style="color:#888">🎁 ${escapeHtml(nomePacchetto(p.pacchetto.tipo))} #${p.pacchetto.id}${p.pacchetto.annullato ? ' (annullato)' : ''}</small>` : ''}
+                            </td>
                             <td style="font-size: 0.85rem;">
                                 ${p.vod_link ? renderVodLink(p.vod_link) : ''}
                                 ${p.vod_link && p.replay_code ? '<br>' : ''}
@@ -890,8 +893,20 @@ function badgePacchetto(p) {
             <br><small style="color:#888">il ${p.annullato_at}</small>
             <br><small style="color:#888">rimborso €${(p.storno_cents / 100).toFixed(2)}</small>`;
     }
-    if (p.sessioni_usate >= p.sessioni_totali) return '<span class="badge badge-no-show">Esaurito</span>';
-    return '<span class="badge badge-confirmed">Attivo</span>';
+    const badge = p.sessioni_usate >= p.sessioni_totali
+        ? '<span class="badge badge-no-show">Esaurito</span>'
+        : '<span class="badge badge-confirmed">Attivo</span>';
+    // Voce 82d: le sessioni in calendario del pacchetto, che prima non si
+    // vedevano da nessuna parte.
+    return badge + (p.prenotazioni_future.length
+        ? `<br><small style="color:#888">📅 ${descriviFuture(p.prenotazioni_future)}</small>` : '');
+}
+
+// "1 sessione futura: 14/01/2027 18:00". Le date sono stringhe del server:
+// passano comunque da escapeHtml, come ogni testo che finisce in innerHTML.
+function descriviFuture(date) {
+    const quante = date.length === 1 ? '1 sessione futura' : `${date.length} sessioni future`;
+    return `${quante}: ${date.map(escapeHtml).join(', ')}`;
 }
 
 function gestisciAzionePacchetto(e) {
@@ -913,6 +928,27 @@ function apriAnnullaPacchetto(p) {
         overlay.id = 'annulla-modal-overlay';
         overlay.className = 'modal-overlay';
         document.body.appendChild(overlay);
+    }
+
+    // Voce 82d: con prenotazioni future l'Annulla verrebbe rifiutato, quindi
+    // il modale non propone un rimborso: avvisa subito e offre solo Chiudi.
+    // La lista può essere vecchia (un cliente ha appena prenotato): per
+    // questo il controllo vero resta nel server, alla conferma.
+    if (p.prenotazioni_future.length) {
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <h3>✗ Annulla pacchetto — ${escapeHtml(p.user.nome)}</h3>
+                <p style="font-size: 0.9rem; margin-bottom: 1rem;">
+                    ${escapeHtml(nomePacchetto(p.tipo))}: ${descriviFuture(p.prenotazioni_future)}.
+                    ${p.prenotazioni_future.length === 1 ? 'Cancellala' : 'Cancellale'} dalla sezione Prenotazioni, poi annulla il pacchetto.
+                </p>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="chiudiAnnullaPacchetto()">Chiudi</button>
+                </div>
+            </div>
+        `;
+        overlay.style.display = 'flex';
+        return;
     }
 
     // La proposta è la quota delle sessioni non usate (decisione 2): il

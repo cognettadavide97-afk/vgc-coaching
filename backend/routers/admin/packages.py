@@ -93,12 +93,32 @@ def lista_pacchetti(
     admin: str = Depends(get_admin),
     db: Session = Depends(get_db)
 ):
-    """Tutti i pacchetti assegnati, più recenti prima, con il loro cliente."""
+    """Tutti i pacchetti assegnati, più recenti prima, con il loro cliente
+    e le loro prenotazioni future."""
     # joinedload: il cliente arriva nella stessa query, con un JOIN. Letto
     # pigramente da Pydantic, ogni riga farebbe una query in più. A parità
     # di secondo (DATETIME di MySQL non ha frazioni) decide l'id.
-    return db.query(Package).options(joinedload(Package.user)) \
+    pacchetti = db.query(Package).options(joinedload(Package.user)) \
         .order_by(Package.created_at.desc(), Package.id.desc()).all()
+
+    # Le prenotazioni future di tutti i pacchetti in una query sola,
+    # raggruppate qui (voce 82d). "Futura" con le stesse regole di
+    # annulla_pacchetto qui sotto (non cancellata, non ancora iniziata),
+    # così la scheda avvisa esattamente quando l'Annulla rifiuterebbe:
+    # tests/test_admin.py controlla che le due risposte coincidano. Senza
+    # lock: è solo un'informazione, e alla conferma decide l'Annulla.
+    future = {}
+    for package_id, inizio in db.query(Booking.package_id, Booking.start_time).filter(
+        Booking.package_id.isnot(None),
+        Booking.status != "cancelled",
+        Booking.start_time > ora_utc_naive()
+    ).order_by(Booking.start_time).all():
+        future.setdefault(package_id, []).append(" ".join(formatta_data_ora_rome(inizio)))
+
+    return [
+        PackageListItem.model_validate(p).model_copy(update={"prenotazioni_future": future.get(p.id, [])})
+        for p in pacchetti
+    ]
 
 @router.post("/pacchetti", response_model=PackageResponse)
 def crea_pacchetto(

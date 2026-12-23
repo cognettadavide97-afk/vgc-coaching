@@ -2,7 +2,7 @@
 
 from pydantic import ConfigDict, BaseModel, Field, field_serializer
 from datetime import datetime
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from backend.services.timezone_service import formatta_data_ora_rome
 
@@ -67,6 +67,12 @@ class PackageListItem(PackageResponse):
     pacchetto restano senza, e non rileggono il cliente.
     """
     user: ClienteDelPacchetto
+    # Voce 82d: data e ora di Roma delle prenotazioni future del pacchetto,
+    # in ordine, "gg/mm/aaaa hh:mm". Non è una colonna: la riempie
+    # lista_pacchetti con una query a parte. Il pannello le mostra nella
+    # scheda e il modale dell'Annulla avvisa subito, senza proporre un
+    # rimborso che il server rifiuterebbe.
+    prenotazioni_future: List[str] = []
 
 
 class AnnullamentoPacchetto(BaseModel):

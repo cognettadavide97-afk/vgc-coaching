@@ -15,7 +15,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   residui (`retention_service.py:48-60`); assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
   richiesta in attesa dello stesso pacchetto; il modale non disattiva il bottone durante la chiamata); il sito parte da 1 ora e la casella del pacchetto parte
   non spuntata (`app.js:25`, `:630`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
-  coach non può prenotare per il cliente; legame pacchetto-prenotazioni invisibile. Bassi: contatore non correggibile,
+  coach non può prenotare per il cliente. Bassi: contatore non correggibile,
   scelta casuale fra più pacchetti (`app.js:638`). Da progettare a pezzi, una decisione alla volta. Fatto il 18/12:
   82a, niente più righe doppie form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con
   `discord_id`, anche contro le righe anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato
@@ -27,8 +27,10 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   colonna stato; rimborso scritto dal coach fra 0 e il prezzo, proposta la quota delle sessioni non usate
   (`storno_cents`); negli incassi movimento negativo alla data dell'annullamento, mesi passati invariati; rifiutato con
   409 che elenca le prenotazioni future; nessuna email al cliente; la richiesta collegata resta "attivata" (300a8f7,
-  f874dd0, b803945, 4c50d66, 82c-5). Poi: 82d pacchetto visibile in prenotazioni e CSV (nome del
-  cliente e stato nella scheda Pacchetti fatti nell'82c-5); 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
+  f874dd0, b803945, 4c50d66, 613836e). Fatto il 23/12: 82d, il pacchetto di ogni sessione nella lista
+  Prenotazioni e nel CSV, le sessioni future di ogni pacchetto nella scheda Pacchetti, e l'Annulla che con
+  sessioni future avvisa subito invece di proporre il rimborso (82d). Il sito del cliente non mostra ancora a quale
+  pacchetto appartiene una sessione del suo storico. Poi: 82e conversione di una prenotazione in sessione del pacchetto e spostamento (79);
   82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
   mesi, da decidere insieme con una regola commerciale (sito ed email oggi non parlano di scadenze; rischio concreto
   dal 2028 circa)

@@ -1076,4 +1076,157 @@ def test_la_lista_pacchetti_legge_i_clienti_in_una_sola_query(client, db):
 
     assert res.status_code == 200
     assert {p["user"]["nome"] for p in res.json()} == {"Cliente 0", "Cliente 1", "Cliente 2"}
-    assert len(select) == 1, select
+    # Due: i pacchetti con i clienti, e dall'82d le prenotazioni future di
+    # tutti i pacchetti. Con i clienti letti uno per uno sarebbero cinque.
+    assert len(select) == 2, select
+
+
+# ─── LEGAME PACCHETTO-PRENOTAZIONI VISIBILE (voce 82d) ────────
+# Una sessione pagata col pacchetto compariva solo come "€0.00", e la
+# scheda Pacchetti non diceva quali sessioni aveva in calendario.
+
+def _conta_select(client, url):
+    from sqlalchemy import event
+    from conftest import TEST_ENGINE
+    select = []
+
+    def conta(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            select.append(statement)
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", conta)
+    try:
+        res = client.get(url, headers=admin_headers())
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", conta)
+    assert res.status_code == 200, res.text
+    return res, len(select)
+
+
+def test_la_lista_prenotazioni_dice_di_quale_pacchetto_e_la_sessione(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+    db.add(Booking(user_id=utente["id"], start_time=PRENOTAZIONE_FUTURA + timedelta(days=1), duration_hours=1,
+                   price_cents=2000, service_type="vod_review", status="confirmed"))
+    db.commit()
+
+    righe = client.get("/admin/prenotazioni", headers=admin_headers()).json()["items"]
+
+    per_prezzo = {r["prezzo_euro"]: r["pacchetto"] for r in righe}
+    assert per_prezzo[0.0] == {"id": pacchetto.id, "tipo": "intro", "annullato": False}
+    assert per_prezzo[20.0] is None
+
+
+def test_la_lista_prenotazioni_dice_se_il_pacchetto_e_annullato(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, datetime(2020, 1, 7, 12, 0))
+    assert _annulla(client, pacchetto.id, {"storno_cents": 0}).status_code == 200
+
+    riga = client.get("/admin/prenotazioni", headers=admin_headers()).json()["items"][0]
+
+    assert riga["pacchetto"]["annullato"] is True
+
+
+def test_la_lista_prenotazioni_non_rilegge_il_pacchetto_riga_per_riga(client, db):
+    # Il numero di query non deve crescere con le righe: con il pacchetto
+    # letto pigramente, ogni prenotazione ne aggiungerebbe una.
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+    db.expire_all()
+    _, con_una = _conta_select(client, "/admin/prenotazioni")
+
+    for n in range(1, 3):
+        altro = _pacchetto_da_annullare(db, utente["id"])
+        _prenotazione_del_pacchetto(db, utente["id"], altro.id, PRENOTAZIONE_FUTURA + timedelta(days=n))
+    db.expire_all()
+    res, con_tre = _conta_select(client, "/admin/prenotazioni")
+
+    assert len(res.json()["items"]) == 3
+    assert con_tre == con_una
+
+
+def test_il_csv_ha_la_colonna_del_pacchetto(client, db):
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+    db.add(Booking(user_id=utente["id"], start_time=PRENOTAZIONE_FUTURA + timedelta(days=1), duration_hours=1,
+                   price_cents=2000, service_type="vod_review", status="confirmed"))
+    db.commit()
+
+    res = client.get("/admin/export/csv", headers=admin_headers())
+
+    righe = list(csv.reader(io.StringIO(res.content.decode("utf-8-sig"))))
+    intestazione = righe[0]
+    colonna = {r[intestazione.index("Prezzo (€)")]: r[intestazione.index("Pacchetto")] for r in righe[1:]}
+    assert colonna == {"0.0": f"Competitive Intro #{pacchetto.id}", "20.0": ""}
+
+
+def test_il_csv_non_rilegge_il_pacchetto_riga_per_riga(client, db):
+    # L'export non è paginato: senza joinedload ogni pacchetto distinto
+    # costerebbe una query in più.
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+    db.expire_all()
+    _, con_uno = _conta_select(client, "/admin/export/csv")
+
+    for n in range(1, 3):
+        altro = _pacchetto_da_annullare(db, utente["id"])
+        _prenotazione_del_pacchetto(db, utente["id"], altro.id, PRENOTAZIONE_FUTURA + timedelta(days=n))
+    db.expire_all()
+    _, con_tre = _conta_select(client, "/admin/export/csv")
+
+    assert con_tre == con_uno
+
+
+def test_la_lista_pacchetti_elenca_le_prenotazioni_future(client, db):
+    # Solo le future e non cancellate del pacchetto, in ordine: le stesse
+    # che l'Annulla rifiuterebbe. Un no_show futuro conta, come nell'Annulla.
+    utente = crea_utente(client)
+    pacchetto = _pacchetto_da_annullare(db, utente["id"])
+    altro = _pacchetto_da_annullare(db, utente["id"])
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA + timedelta(days=7), stato="no_show")
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA)
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, PRENOTAZIONE_FUTURA + timedelta(days=1), stato="cancelled")
+    _prenotazione_del_pacchetto(db, utente["id"], pacchetto.id, datetime(2020, 1, 7, 12, 0))
+    _prenotazione_del_pacchetto(db, utente["id"], altro.id, PRENOTAZIONE_FUTURA + timedelta(days=2))
+    # Come in test_le_prenotazioni_future_sono_elencate_in_ordine: con
+    # l'indice SQLite darebbe le date già in ordine anche senza order_by.
+    from sqlalchemy import text
+    db.execute(text("DROP INDEX ix_bookings_start_time"))
+    db.commit()
+
+    pacchetti = {p["id"]: p for p in client.get("/admin/pacchetti", headers=admin_headers()).json()}
+
+    assert pacchetti[pacchetto.id]["prenotazioni_future"] == ["07/01/2030 13:00", "14/01/2030 13:00"]
+    assert pacchetti[altro.id]["prenotazioni_future"] == ["09/01/2030 13:00"]
+    # Lista e Annulla dicono la stessa cosa.
+    res = _annulla(client, pacchetto.id, {"storno_cents": 0})
+    assert res.status_code == 409
+    assert "(07/01/2030 13:00, 14/01/2030 13:00)" in res.json()["detail"]
+
+
+def test_un_pacchetto_senza_prenotazioni_future_ha_la_lista_vuota(client, db):
+    utente = crea_utente(client)
+    _pacchetto_da_annullare(db, utente["id"])
+
+    pacchetto = client.get("/admin/pacchetti", headers=admin_headers()).json()[0]
+
+    assert pacchetto["prenotazioni_future"] == []
+
+
+def test_la_lista_pacchetti_legge_le_prenotazioni_in_una_sola_query(client, db):
+    utente = crea_utente(client)
+    for n in range(3):
+        p = _pacchetto_da_annullare(db, utente["id"])
+        _prenotazione_del_pacchetto(db, utente["id"], p.id, PRENOTAZIONE_FUTURA + timedelta(days=n))
+    db.expire_all()
+
+    res, select = _conta_select(client, "/admin/pacchetti")
+
+    assert all(len(p["prenotazioni_future"]) == 1 for p in res.json())
+    # Una per i pacchetti con i clienti, una per tutte le prenotazioni future.
+    assert select == 2
