@@ -171,7 +171,7 @@ const TRANSLATIONS = {
 
         // Privacy policy (frontend/privacy.html)
         privacy_page_title: 'Privacy Policy',
-        privacy_updated: 'Last updated: 17 December 2026',
+        privacy_updated: 'Last updated: 24 December 2026',
         privacy_intro: 'This page explains, in plain language, what personal data DesuVGC Coaching collects through this website, why, and what rights you have over it, in accordance with the EU General Data Protection Regulation (GDPR, Regulation (EU) 2016/679).',
         privacy_controller_h: 'Data controller',
         privacy_controller_p: 'The data controller is Davide Cognetta ("DesuVGC"), who runs this coaching service. For any question or request about your personal data, write to:',
@@ -182,7 +182,7 @@ const TRANSLATIONS = {
         privacy_sharing_h: 'Who this data is shared with',
         privacy_sharing_p: "Some of your data is shared with third-party services that support this site: Google (Gmail API for confirmation/reminder emails, Google Calendar to keep the coach's availability up to date) and Discord (a private webhook notifies the coach of new bookings — including your name, Discord tag, and any notes you left; Discord OAuth is also used for the login required to book). These providers process data under their own privacy policies; none of them are used for advertising or resold to other parties.",
         privacy_retention_h: 'How long data is kept',
-        privacy_retention_p: "Booking and client data is kept for as long as your relationship with the coaching service is active. If you have no session or package for 24 consecutive months, your identifying data (name, email, Discord contact) is automatically anonymised — booking records are kept in anonymous form only, for the coach's own revenue and session statistics. You can also ask for your data to be deleted sooner at any time — see \"Your rights\" below.",
+        privacy_retention_p: "Booking and client data is kept for as long as your relationship with the coaching service is active, including the whole time you have sessions left to use in an active package. If you have no package sessions left to use, and you make no booking, package purchase or package request for 24 consecutive months, your identifying data (name, email, Discord contact) is automatically anonymised — booking records are kept in anonymous form only, for the coach's own revenue and session statistics. You can also ask for your data to be deleted sooner at any time — see \"Your rights\" below.",
         privacy_rights_h: 'Your rights',
         privacy_rights_p: 'Under the GDPR you have the right to access, correct, delete, or export your personal data, and to object to or restrict its processing. To exercise any of these rights, contact us at the email address above; we will respond as soon as possible. You also have the right to lodge a complaint with the Italian data protection authority (Garante per la protezione dei dati personali, www.garanteprivacy.it) if you believe your data has been processed unlawfully.',
         privacy_security_h: 'Security measures',
@@ -336,7 +336,7 @@ const TRANSLATIONS = {
 
         // Informativa privacy (frontend/privacy.html)
         privacy_page_title: 'Informativa sulla Privacy',
-        privacy_updated: 'Ultimo aggiornamento: 17 dicembre 2026',
+        privacy_updated: 'Ultimo aggiornamento: 24 dicembre 2026',
         privacy_intro: 'Questa pagina spiega, in modo semplice, quali dati personali DesuVGC Coaching raccoglie tramite questo sito, per quali finalità, e quali diritti hai su di essi, in conformità al Regolamento (UE) 2016/679 (GDPR).',
         privacy_controller_h: 'Titolare del trattamento',
         privacy_controller_p: 'Il titolare del trattamento è Davide Cognetta ("DesuVGC"), che gestisce personalmente questo servizio di coaching. Per qualsiasi domanda o richiesta relativa ai tuoi dati personali, scrivi a:',
@@ -347,7 +347,7 @@ const TRANSLATIONS = {
         privacy_sharing_h: 'Con chi vengono condivisi questi dati',
         privacy_sharing_p: 'Alcuni tuoi dati sono condivisi con servizi di terze parti che supportano il sito: Google (API Gmail per le email di conferma/promemoria, Google Calendar per tenere aggiornata la disponibilità del coach) e Discord (un webhook privato avvisa il coach di ogni nuova prenotazione — incluso il tuo nome, il tag Discord ed eventuali note lasciate; Discord OAuth viene usato anche per l\'accesso, necessario per prenotare). Questi fornitori trattano i dati secondo le proprie informative privacy; nessuno di essi viene usato per pubblicità o rivende i dati a terzi.',
         privacy_retention_h: 'Per quanto tempo i dati vengono conservati',
-        privacy_retention_p: 'I dati di prenotazione e cliente vengono conservati finché la tua relazione con il servizio di coaching è attiva. Se non hai nessuna sessione o pacchetto per 24 mesi consecutivi, i tuoi dati identificativi (nome, email, contatto Discord) vengono anonimizzati automaticamente — le prenotazioni restano solo in forma anonima, per le statistiche di incasso e sessioni del coach. Puoi comunque chiedere la cancellazione dei tuoi dati anche prima — vedi "I tuoi diritti" qui sotto.',
+        privacy_retention_p: 'I dati di prenotazione e cliente vengono conservati finché la tua relazione con il servizio di coaching è attiva, compreso tutto il tempo in cui hai sessioni da usare in un pacchetto attivo. Se non hai sessioni di pacchetto da usare e per 24 mesi consecutivi non fai nessuna prenotazione, nessun acquisto di pacchetti e nessuna richiesta di pacchetto, i tuoi dati identificativi (nome, email, contatto Discord) vengono anonimizzati automaticamente — le prenotazioni restano solo in forma anonima, per le statistiche di incasso e sessioni del coach. Puoi comunque chiedere la cancellazione dei tuoi dati anche prima — vedi "I tuoi diritti" qui sotto.',
         privacy_rights_h: 'I tuoi diritti',
         privacy_rights_p: 'In base al GDPR hai diritto di accedere, correggere, cancellare o esportare i tuoi dati personali, e di opporti o chiederne la limitazione del trattamento. Per esercitare uno di questi diritti, scrivici all\'indirizzo email sopra indicato; risponderemo il prima possibile. Hai inoltre diritto di proporre reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it) se ritieni che i tuoi dati siano stati trattati in modo illecito.',
         privacy_security_h: 'Misure di sicurezza',

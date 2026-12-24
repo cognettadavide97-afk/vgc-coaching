@@ -8,6 +8,9 @@ scritto a mano, che è l'altro posto in cui un nome finisce: le note del
 coach, le note di prenotazione, il messaggio della richiesta di pacchetto e
 il motivo del suo rifiuto (voce 82b-1). La cancellazione vera esiste a parte, per il caso in cui sia
 il cliente a chiederla esplicitamente.
+
+Chi ha ancora sessioni da usare in un pacchetto non annullato non è inattivo,
+per quanto vecchie siano le sue date (voce 82f): il contratto è aperto.
 """
 
 import os
@@ -31,7 +34,8 @@ def anonimizza_clienti_inattivi(db: Session) -> int:
     """Anonimizza i clienti inattivi da oltre `RETENTION_MONTHS` mesi.
 
     L'attività è la più recente fra registrazione, prenotazioni, pacchetti e
-    richieste di pacchetto.
+    richieste di pacchetto. Non si tocca mai chi ha sessioni da usare in un
+    pacchetto non annullato.
     Restituisce il numero di clienti anonimizzati in questa esecuzione.
     """
     # Approssimazione voluta a 30 giorni per mese: su una soglia di mesi lo
@@ -62,7 +66,24 @@ def anonimizza_clienti_inattivi(db: Session) -> int:
         date_attivita += [r.created_at for r in utente.richieste_pacchetti]
         ultima_attivita = max(d for d in date_attivita if d is not None)
 
-        if ultima_attivita < soglia:
+        # Voce 82f: le sessioni pagate e non usate sono un contratto ancora
+        # aperto, e conservare i dati per eseguirlo è la base del trattamento
+        # (GDPR art. 6.1.b). Anonimizzato, il cliente perderebbe i crediti
+        # senza saperlo: al login Discord non ritrova né il discord_id né
+        # l'email (routers/discord_auth.py) e gli crea una riga nuova, vuota,
+        # mentre il pacchetto resta a un "Cliente anonimizzato" che il coach
+        # non sa più a chi restituire. Nessun limite di tempo (decisione 2 =
+        # A dell'82f): a chiudere un cliente sparito è il coach, con l'Annulla
+        # del pacchetto, e dalla notte dopo vale la regola dei 24 mesi.
+        # L'informativa lo dice (privacy_retention_p in frontend/js/i18n.js).
+        # Le sessioni già prenotate sono contate fra le usate, ma le loro
+        # prenotazioni sono attività recente.
+        ha_sessioni_da_usare = any(
+            p.annullato_at is None and p.sessioni_usate < p.sessioni_totali
+            for p in utente.packages
+        )
+
+        if ultima_attivita < soglia and not ha_sessioni_da_usare:
             utente.nome = "Cliente anonimizzato"
             utente.email = f"anonimizzato-{utente.id}{SUFFISSO_EMAIL_ANONIMIZZATA}"
             utente.discord_tag = None

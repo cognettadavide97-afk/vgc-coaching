@@ -10,8 +10,7 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   richiesta (salvata dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato
   alla riga utente, senza stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord:
   `discord_auth.py:164`). Difetto alto: email del cliente non correggibile (caso 550 del 18/12). Medi: incasso alla
-  data di assegnazione; nessuna scadenza, la retention perde i crediti residui (`retention_service.py:48-60`);
-  assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
+  data di assegnazione; assegnazione doppia dal bottone 🎁 (chiusa dall'82b solo quando c'è una
   richiesta in attesa dello stesso pacchetto; il modale non disattiva il bottone durante la chiamata); il sito parte da 1 ora e la casella del pacchetto parte
   non spuntata (`app.js:25`, `:630`); limite di 2 prenotazioni attive anche per chi ha pagato (`booking.py:41`); il
   coach non può prenotare per il cliente. Bassi: contatore non correggibile,
@@ -37,10 +36,13 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   prenotazioni confermate e future, verso le ore libere secondo le regole del sito (una sessione da 2 ore può partire a
   ogni ora: 18-20 → 19-21), ore vecchie e nuove nella stessa transazione, durata, prezzo e pacchetto invariati,
   promemoria che riparte, email "Session rescheduled" al cliente, stesso evento Google spostato con avviso Discord se
-  non riesce (98e6ed9, ce0d72f, 90d91bf, 79d). Poi:
-  82f, rimandato il 22/12 (caso limite): scadenza dei pacchetti e sessioni pagate perse con l'anonimizzazione dopo 24
-  mesi, da decidere insieme con una regola commerciale (sito ed email oggi non parlano di scadenze; rischio concreto
-  dal 2028 circa)
+  non riesce (98e6ed9, ce0d72f, 90d91bf, 79d). Fatto il 24/12: 82f-1, la retention non anonimizza mai chi ha
+  sessioni da usare in un pacchetto non annullato, senza limite di tempo: un cliente sparito lo chiude il coach con
+  ✗ Annulla, e dalla notte dopo valgono i 24 mesi (decisioni C e A del 23-24/12); informativa privacy aggiornata
+  (82f-1). In corso: 82f-2, avviso nella finestra dell'Annulla. Poi, solo se e quando si vorrà: una scadenza
+  commerciale dei pacchetti nuovi, dichiarata prima del pagamento e mai imposta a quelli già venduti, da far vedere
+  prima a un avvocato (una decadenza è presunta vessatoria, Codice del Consumo art. 33 c.2 lett. t; quadro nel commit
+  dell'82f-1)
 - [ ] 81 — Da osservare: due invii non ancora partiti dal vivo. L'email di attivazione del pacchetto (voce 80, a46b825,
   online dal 18/12): alla prima assegnazione da Clienti → 🎁 Pacchetto o da Richieste → Attiva, nei Deploy Logs: "Email di attivazione pacchetto inviata
   (pacchetto N)"; "Errore invio email di attivazione pacchetto" = invio fallito, il pacchetto resta assegnato
