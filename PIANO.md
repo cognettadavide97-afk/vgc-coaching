@@ -36,10 +36,10 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   prenotazioni confermate e future, verso le ore libere secondo le regole del sito (una sessione da 2 ore può partire a
   ogni ora: 18-20 → 19-21), ore vecchie e nuove nella stessa transazione, durata, prezzo e pacchetto invariati,
   promemoria che riparte, email "Session rescheduled" al cliente, stesso evento Google spostato con avviso Discord se
-  non riesce (98e6ed9, ce0d72f, 90d91bf, 79d). Fatto il 24/12: 82f-1, la retention non anonimizza mai chi ha
+  non riesce (98e6ed9, ce0d72f, 90d91bf, 79d). Fatto il 24/12: 82f, la retention non anonimizza mai chi ha
   sessioni da usare in un pacchetto non annullato, senza limite di tempo: un cliente sparito lo chiude il coach con
-  ✗ Annulla, e dalla notte dopo valgono i 24 mesi (decisioni C e A del 23-24/12); informativa privacy aggiornata
-  (82f-1). In corso: 82f-2, avviso nella finestra dell'Annulla. Poi, solo se e quando si vorrà: una scadenza
+  ✗ Annulla, e dalla notte dopo valgono i 24 mesi (decisioni C e A del 23-24/12); informativa privacy aggiornata; la
+  finestra dell'Annulla lo dice, con "fai prima il rimborso" (16d02b7, 82f-2). Poi, solo se e quando si vorrà: una scadenza
   commerciale dei pacchetti nuovi, dichiarata prima del pagamento e mai imposta a quelli già venduti, da far vedere
   prima a un avvocato (una decadenza è presunta vessatoria, Codice del Consumo art. 33 c.2 lett. t; quadro nel commit
   dell'82f-1)

@@ -1264,6 +1264,9 @@ function apriAnnullaPacchetto(p) {
 
     // Tutti i valori nell'HTML sono numeri del server, tranne nome e tipo,
     // che passano da escapeHtml.
+    // Voce 82f: le sessioni da usare proteggono il cliente dalla retention
+    // (retention_service.py); annullato il pacchetto, dalla notte dopo valgono
+    // i 24 mesi, e con l'anonimizzazione spariscono i dati per rimborsarlo.
     overlay.innerHTML = `
         <div class="modal-card">
             <h3>✗ Annulla pacchetto — ${escapeHtml(p.user.nome)}</h3>
@@ -1277,8 +1280,11 @@ function apriAnnullaPacchetto(p) {
             <small style="color:#888; margin-bottom: 0.75rem;">
                 Proposta: quota delle sessioni non usate (${nonUsate} di ${p.sessioni_totali}). Da 0 al prezzo pagato.
             </small>
-            <p style="font-size: 0.85rem; color: #888; margin-bottom: 1rem;">
+            <p style="font-size: 0.85rem; color: #888; margin-bottom: 0.5rem;">
                 L'annullamento non si può disfare: il pacchetto non si spende più, il cliente non riceve email, e il rimborso esce dagli incassi con la data di oggi.
+            </p>
+            <p style="font-size: 0.85rem; color: #888; margin-bottom: 1rem;">
+                Se il cliente non prenota, non chiede e non compra da oltre 24 mesi e non ha altri pacchetti con sessioni rimaste, la notte dopo l'annullamento nome, email e Discord vengono anonimizzati: <strong>fai prima il rimborso</strong>.
             </p>
             <div class="modal-actions">
                 <button class="btn-secondary" onclick="chiudiAnnullaPacchetto()">Chiudi</button>
