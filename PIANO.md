@@ -73,6 +73,19 @@ Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischi
   byte, `models/booking.py:50`, `models/client_note.py:18`); `motivo` dei blocchi (`schemas/availability.py:69`)
   contro `String(200)` (`models/availability_exception.py:24`). Lo scrive solo il coach, e oltre 256 KiB oggi arriva
   il 413 della voce 73. Trovato nell'analisi della 73, annotato il 17/12
+- [ ] 83 — Testi legali del sito, da far vedere a un avvocato insieme all'eventuale scadenza commerciale (voce 82;
+  non è un parere legale). Nessuna pagina dice del diritto di recesso di 14 giorni per gli acquisti a distanza
+  (Codice del Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). La privacy
+  non parla dei pagamenti, che avvengono fuori dal sito (il pacchetto si attiva "dopo la conferma del pagamento",
+  `pkg_request_sent` in `i18n.js`): non sono fra i dati raccolti (`privacy_data_p`) né fra i servizi esterni
+  (`privacy_sharing_p`). Trovato nell'82f, annotato il 25/12. Insieme alla 84: testi della privacy
+- [ ] 84 — Retention, due dettagli. Il login non conta come attività (`retention_service.py:60-67`): chi entra nel
+  sito ma per 24 mesi non prenota, non compra e non chiede pacchetti viene anonimizzato, e al login dopo il callback
+  non lo ritrova (`discord_id` vuoto, email anonimizzata) e crea una riga nuova senza lo storico
+  (`discord_auth.py:164-188`); i crediti li protegge l'82f. È quello che dice la privacy, ma il cliente potrebbe non
+  aspettarselo. La soglia è 30 × `RETENTION_MONTHS` giorni (`retention_service.py:41-44`, approssimazione voluta):
+  720 giorni, circa 10 in meno dei 24 mesi promessi dalla privacy (`privacy_retention_p`). Trovato nell'82f,
+  annotato il 25/12
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
   `calendar_service.py:111-113` contro `clients.py:108-110`, `models/users.py:14-16` contro `users.py:106-119`,
