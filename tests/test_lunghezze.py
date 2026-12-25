@@ -25,6 +25,7 @@ from backend.schemas.booking import BookingCreate
 from backend.schemas.consulenza import ConsulenzaCreate
 from backend.schemas.review import ReviewCreate
 from backend.schemas.pacchetto_richiesta import PacchettoRichiestaCreate, RifiutoRichiesta
+from backend.schemas.users import CorrezioneEmail
 from conftest import apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 14, 0)
@@ -56,6 +57,8 @@ def _limite(schema, campo):
     (RifiutoRichiesta, "motivo", PackageRequest.__table__.c.motivo),
     # Dalla voce 82b-4 il messaggio della richiesta ha una colonna.
     (PacchettoRichiestaCreate, "messaggio", PackageRequest.__table__.c.messaggio),
+    # L'email che il coach scrive al posto di quella che rimbalza (voce 82g).
+    (CorrezioneEmail, "email", User.__table__.c.email),
 ])
 def test_ogni_testo_dei_moduli_pubblici_entra_nella_sua_colonna(schema, campo, colonna):
     limite = _limite(schema, campo)

@@ -523,6 +523,214 @@ def test_la_lista_clienti_non_contiene_il_telefono(client, db):
     assert "telefono" not in cliente
 
 
+# ─── EMAIL DEL CLIENTE (voce 82g) ─────────────────────────────
+# Il caso del 18/12: la conferma di una prenotazione è tornata indietro con
+# 550 (casella chiusa), e l'email salvata al primo login Discord si poteva
+# cambiare solo sul database. Decisioni del 25-26/12: la corregge il coach dal
+# pannello, su richiesta del cliente (1 = A); solo sulle righe collegate a
+# Discord, dove l'email è un recapito e non l'identità (2 = A); nessuna email
+# al cliente (3 = A). Che un login Discord successivo non la riscriva lo prova
+# già tests/test_discord_auth.py.
+
+def _correggi_email(client, user_id, corpo, headers=None):
+    return client.patch(f"/admin/clienti/{user_id}/email",
+                        headers=admin_headers() if headers is None else headers, json=corpo)
+
+
+def _email_salvata(db, user_id):
+    # La sessione dei test ha già letto la riga: senza expire_all
+    # restituirebbe il valore di prima dell'endpoint.
+    db.expire_all()
+    return db.get(User, user_id).email
+
+
+def test_il_coach_corregge_l_email_di_un_cliente(client, db):
+    utente = crea_utente(client)
+
+    res = _correggi_email(client, utente["id"], {"email": "Mario.Nuova@Example.com"})
+
+    assert res.status_code == 200, res.text
+    assert res.json()["message"] == "Email di Mario Rossi aggiornata."
+    # Minuscola come ogni email che entra nel sistema (EmailNormalizzata).
+    assert _email_salvata(db, utente["id"]) == "mario.nuova@example.com"
+
+
+def test_dopo_la_correzione_la_conferma_va_al_nuovo_indirizzo(client, db, monkeypatch):
+    """Le email al cliente leggono l'indirizzo dalla riga quando partono: non
+    ce n'è una copia da aggiornare. Il cookie aperto prima della correzione
+    porta ancora l'email vecchia (claim sub), ma il cliente si ritrova per
+    numero (get_studente_opzionale in routers/users.py)."""
+    import backend.routers.booking as booking_router
+    al_cliente = []
+    monkeypatch.setattr(booking_router, "invia_conferma_cliente", lambda **kw: al_cliente.append(kw))
+    utente = crea_utente(client)
+    cookie_di_prima = studente_cookies(utente["id"], utente["email"])
+    assert _correggi_email(client, utente["id"], {"email": "mario.nuova@example.com"}).status_code == 200
+    apri_ore(db, INIZIO)
+
+    res = client.post("/bookings/", cookies=cookie_di_prima, json={
+        "start_time": iso(INIZIO), "duration_hours": 1, "service_type": "vod_review"
+    })
+
+    assert res.status_code == 200, res.text
+    assert al_cliente[0]["email_cliente"] == "mario.nuova@example.com"
+
+
+def test_non_si_corregge_l_email_di_un_cliente_senza_discord(client, db):
+    """Decisione 2 = A: senza discord_id l'email è l'identità della riga, che
+    al primo login Discord va a chi ha quell'email (routers/discord_auth.py).
+    Correggerla deciderebbe a chi andrà."""
+    utente = User(nome="Luigi", email="luigi.consulenza@example.com")
+    db.add(utente)
+    db.commit()
+
+    res = _correggi_email(client, utente.id, {"email": "luigi@example.com"})
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == ("Il cliente non ha mai fatto l'accesso con Discord: la sua email decide a chi "
+                                    "andrà la riga al primo accesso, e non si corregge dal pannello.")
+    assert _email_salvata(db, utente.id) == "luigi.consulenza@example.com"
+
+
+def test_non_si_corregge_l_email_di_un_cliente_anonimizzato(client, db):
+    # La retention toglie anche il discord_id: il messaggio dice il motivo vero.
+    utente = User(nome="Cliente anonimizzato", email="anonimizzato-1@anonimizzato.local",
+                  anonimizzato_at=datetime(2026, 12, 1))
+    db.add(utente)
+    db.commit()
+
+    res = _correggi_email(client, utente.id, {"email": "luigi@example.com"})
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Il cliente è anonimizzato: i suoi dati non si correggono più."
+    assert _email_salvata(db, utente.id) == "anonimizzato-1@anonimizzato.local"
+
+
+def test_un_email_gia_di_un_altro_cliente_riceve_409(client, db):
+    """Caso realistico: dopo il rimbalzo il cliente ha scritto dalla
+    consulenza col nuovo indirizzo, e quella riga esiste già. Il coach
+    controlla e decide: l'unione delle due righe non c'è. Il nuovo indirizzo
+    arriva con le maiuscole: il confronto avviene dopo il minuscolo."""
+    utente = crea_utente(client)
+    altro = User(nome="Mario Consulenza", email="mario.nuova@example.com")
+    db.add(altro)
+    db.commit()
+
+    res = _correggi_email(client, utente["id"], {"email": "Mario.Nuova@example.com"})
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == f"L'email è già del cliente Mario Consulenza (#{altro.id})."
+    assert _email_salvata(db, utente["id"]) == "mario@example.com"
+
+
+def test_la_stessa_email_riceve_400(client, db):
+    utente = crea_utente(client)
+
+    res = _correggi_email(client, utente["id"], {"email": "MARIO@example.com"})
+
+    assert res.status_code == 400
+    assert res.json()["detail"] == "L'email è già questa."
+
+
+@pytest.mark.parametrize("corpo", [
+    {},
+    {"email": ""},
+    {"email": "non-una-email"},
+    {"email": "a" * 89 + "@example.com"},
+    # Una lettera accentata scritta per sbaglio: MySQL la confonderebbe con
+    # quella senza accento, e Gmail non saprebbe spedirla (CorrezioneEmail).
+    {"email": "mariò@example.com"},
+], ids=["vuoto", "stringa_vuota", "non_email", "101_caratteri", "accentata"])
+def test_un_email_non_valida_riceve_422(client, db, corpo):
+    utente = crea_utente(client)
+
+    res = _correggi_email(client, utente["id"], corpo)
+
+    assert res.status_code == 422
+    assert _email_salvata(db, utente["id"]) == "mario@example.com"
+
+
+def test_correggere_l_email_di_un_cliente_inesistente_riceve_404(client, db):
+    res = _correggi_email(client, 9999, {"email": "luigi@example.com"})
+
+    assert (res.status_code, res.json()["detail"]) == (404, "Cliente non trovato")
+
+
+def test_correggere_l_email_richiede_l_admin(client, db):
+    # Anche il cliente stesso, con il suo cookie, riceve 401 (decisione 1 = A).
+    utente = crea_utente(client)
+
+    senza_login = _correggi_email(client, utente["id"], {"email": "luigi@example.com"}, headers={})
+    da_cliente = client.patch(f"/admin/clienti/{utente['id']}/email", json={"email": "luigi@example.com"},
+                              cookies=studente_cookies(utente["id"], utente["email"]))
+
+    assert (senza_login.status_code, da_cliente.status_code) == (401, 401)
+    assert _email_salvata(db, utente["id"]) == "mario@example.com"
+
+
+# Gare: come in test_una_prenotazione_salvata_durante_l_annullamento_lo_ferma,
+# un "intruso" scrive subito prima dell'UPDATE della riga, cioè fra i controlli
+# iniziali e la scrittura, quando su MySQL scriverebbe un'altra richiesta. Su
+# SQLite c'è una sola connessione: l'intruso scrive nella stessa transazione, e
+# il rollback del 409 toglie anche le sue modifiche. I lock veri si provano sul
+# MySQL locale.
+
+def _con_intruso_prima_dell_update(sql, azione):
+    from sqlalchemy import event
+    from conftest import TEST_ENGINE
+    scattato = []
+
+    def intruso(conn, cursor, statement, parameters, context, executemany):
+        if not scattato and statement.lstrip().upper().startswith("UPDATE USERS"):
+            scattato.append(True)
+            altro = conn.connection.cursor()
+            altro.execute(sql)
+            altro.close()
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
+    try:
+        res = azione()
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", intruso)
+    assert scattato, "l'intruso non è scattato: il test non prova nulla"
+    return res
+
+
+def test_un_email_presa_da_un_altro_nel_frattempo_riceve_409(client, db):
+    """Un primo login Discord, o una consulenza, salva lo stesso indirizzo
+    dopo il controllo: il vincolo di unicità ferma l'UPDATE, e il pannello
+    riceve un 409 invece di un 500 con l'indirizzo nel log (voce 50)."""
+    utente = crea_utente(client)
+    sql = "INSERT INTO users (nome, email) VALUES ('Luigi', 'mario.nuova@example.com')"
+
+    res = _con_intruso_prima_dell_update(
+        sql, lambda: _correggi_email(client, utente["id"], {"email": "mario.nuova@example.com"}))
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == "L'email è appena stata salvata per un altro cliente: ricarica la lista."
+    assert _email_salvata(db, utente["id"]) == "mario@example.com"
+
+
+@pytest.mark.parametrize("modifica", [
+    "UPDATE users SET nome = 'Cliente anonimizzato', email = 'anonimizzato-{id}@anonimizzato.local', "
+    "discord_id = NULL, anonimizzato_at = '2026-12-26 03:01:00.000000' WHERE id = {id}",
+    "DELETE FROM users WHERE id = {id}",
+], ids=["anonimizzato", "eliminato"])
+def test_un_cliente_anonimizzato_o_eliminato_nel_frattempo_non_riceve_l_email(client, db, modifica):
+    """La retention delle 03:01 UTC, o l'Elimina da un'altra scheda, arriva
+    dopo i controlli: l'UPDATE ha la condizione dentro e non trova la riga.
+    Senza, una riga appena anonimizzata tornerebbe ad avere un'email vera."""
+    utente = crea_utente(client)
+
+    res = _con_intruso_prima_dell_update(
+        modifica.format(id=utente["id"]),
+        lambda: _correggi_email(client, utente["id"], {"email": "mario.nuova@example.com"}))
+
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"] == "Il cliente è cambiato mentre salvavi (anonimizzato o eliminato): ricarica la lista."
+    assert _email_salvata(db, utente["id"]) == "mario@example.com"
+
+
 
 # ─── RICHIESTE DI PACCHETTO (voce 82b-2) ──────────────────────
 # Le richieste salvate dal sito (dall'82b-4) si evadono dal pannello: Attiva

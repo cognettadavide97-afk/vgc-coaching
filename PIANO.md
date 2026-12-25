@@ -6,7 +6,9 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
 divisa nei suoi pezzi aperti, 82g-82m: contesto e pezzi fatti della 82 dopo le due liste):
-- [ ] 82g — Difetto alto (voce 82): email del cliente non correggibile (caso 550 del 18/12)
+- [ ] 82g — Difetto alto (voce 82): email del cliente non correggibile (caso 550 del 18/12). Dal 26/12 la corregge il
+  server, solo per i clienti collegati a Discord (82g-1, `PATCH /admin/clienti/{id}/email`); manca il bottone nel
+  pannello (82g-2)
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,

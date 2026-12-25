@@ -61,6 +61,28 @@ EmailCliente = Annotated[EmailNormalizzata, Field(max_length=100)]
 TestoLibero = Annotated[str, Field(max_length=2000)]
 
 
+def _senza_accenti(v: str) -> str:
+    if not v.isascii():
+        raise ValueError("l'email ha lettere accentate o caratteri speciali: scrivila senza")
+    return v
+
+
+class CorrezioneEmail(BaseModel):
+    """Corpo di PATCH /admin/clienti/{id}/email (voce 82g): l'email che il
+    coach scrive al posto di quella che rimbalza.
+
+    Le regole dei moduli pubblici (EmailCliente), più una: solo caratteri
+    ASCII. EmailStr accetta "mariò@example.com", e su una tastiera italiana
+    la ò ha un tasto suo: basta sbagliare tasto. MySQL (utf8mb4_0900_ai_ci) ignora gli
+    accenti, quindi per l'indice unico sarebbe uguale a "mario@example.com"
+    di un altro cliente; e Python la scrive nell'header To come
+    "=?utf-8?q?mari=C3=B2?=@example.com", una forma che le regole delle email
+    non ammettono dentro un indirizzo: la correzione sembrerebbe riuscita, e
+    le email non arriverebbero.
+    """
+    email: Annotated[EmailCliente, AfterValidator(_senza_accenti)]
+
+
 class UserCreate(BaseModel):
     """Dati accettati per creare (o ritrovare) un utente."""
     nome: str

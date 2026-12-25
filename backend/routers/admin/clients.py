@@ -1,8 +1,10 @@
-"""Gestione clienti: elenco con statistiche, cancellazione e note tecniche."""
+"""Gestione clienti: elenco con statistiche, cancellazione, note tecniche e
+correzione dell'email."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from backend.database import get_db
 from backend.models.booking import Booking
 from backend.models.users import User
@@ -10,6 +12,7 @@ from backend.models.client_note import ClientNote
 from backend.models.package import Package
 from backend.models.package_request import PackageRequest
 from backend.schemas.client_note import ClientNoteCreate, ClientNoteResponse
+from backend.schemas.users import CorrezioneEmail
 from backend.routers.admin import get_admin
 from backend.services.timezone_service import formatta_data_ora_rome
 from backend.services.booking_service import libera_slot_prenotazione
@@ -196,3 +199,97 @@ def crea_nota_cliente(
     db.commit()
     db.refresh(db_nota)
     return db_nota
+
+
+# ─── CORREZIONE DELL'EMAIL (voce 82g) ────────────────────────
+@router.patch("/clienti/{user_id}/email")
+def correggi_email_cliente(
+    user_id: int,
+    correzione: CorrezioneEmail,
+    admin: str = Depends(get_admin),
+    db: Session = Depends(get_db)
+):
+    """Sostituisce l'email di un cliente, su sua richiesta.
+
+    Il caso del 18/12: la conferma di una prenotazione è tornata indietro con
+    550 (casella chiusa). L'email salvata al primo login Discord non cambia
+    più da sola, perché i login successivi ritrovano il cliente per
+    discord_id e non la rileggono (routers/discord_auth.py), e fino alla voce
+    82g si correggeva solo sul database. L'applicazione non vede i rimbalzi:
+    Gmail accetta l'invio, e il rifiuto arriva dopo nella casella del coach,
+    che chiede al cliente l'indirizzo giusto. Nessuna email al cliente
+    (decisione 3 = A): lo avvisa il coach su Discord. È anche lo strumento del
+    diritto di rettifica promesso dalla privacy (privacy_rights_p in
+    frontend/js/i18n.js).
+
+    L'email viaggia nel corpo JSON e non nell'indirizzo: nell'URL finirebbe
+    per intero nei log di accesso.
+    """
+    cliente = db.query(User).filter(User.id == user_id).first()
+    if not cliente:
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    nome_cliente = cliente.nome
+
+    # I controlli qui sotto danno i messaggi; a decidere davvero, contro chi
+    # scrive nello stesso istante, sono l'UPDATE condizionale e il vincolo
+    # di unicità più in basso, come in routers/admin/packages.py.
+    #
+    # Prima l'anonimizzato, poi Discord: la retention toglie anche il
+    # discord_id, e il messaggio deve dire il motivo vero. Correggerla
+    # renderebbe riconoscibile chi la privacy promette anonimo.
+    if cliente.anonimizzato_at:
+        raise HTTPException(status_code=409, detail="Il cliente è anonimizzato: i suoi dati non si correggono più.")
+    # Decisione 2 = A, lo stesso criterio di _verifica_assegnabile
+    # (packages.py). Su una riga collegata a Discord l'email è solo un
+    # recapito: il login la ritrova per discord_id. Su una riga senza è
+    # l'identità: al primo login Discord la riga va a chi ha quell'email
+    # verificata. Correggerla deciderebbe a chi andrà, e un errore di
+    # battitura la darebbe a un estraneo, con il suo storico.
+    if not cliente.discord_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Il cliente non ha mai fatto l'accesso con Discord: la sua email decide a chi andrà la riga "
+                   "al primo accesso, e non si corregge dal pannello."
+        )
+
+    nuova = correzione.email
+    # 400 come lo Sposta verso la stessa ora (admin/bookings.py): la
+    # richiesta non avrebbe senso nemmeno con la lista aggiornata.
+    if nuova == cliente.email:
+        raise HTTPException(status_code=400, detail="L'email è già questa.")
+
+    # Il confronto lo fa il database, con la collation dell'indice unico: un
+    # confronto in Python potrebbe dire libero un indirizzo che MySQL
+    # considera uguale. Serve a dire di chi è; un indirizzo salvato da altri
+    # dopo questa lettura lo ferma il vincolo, qui sotto.
+    altro = db.query(User).filter(User.email == nuova, User.id != user_id).first()
+    if altro:
+        raise HTTPException(status_code=409, detail=f"L'email è già del cliente {altro.nome} (#{altro.id}).")
+
+    # Fra i controlli e la scrittura può arrivare qualcun altro: la retention
+    # delle 03:01 che anonimizza il cliente, l'Elimina da un'altra scheda, un
+    # primo login Discord o una consulenza con lo stesso indirizzo. Per questo
+    # un solo UPDATE con la condizione dentro, come _chiudi_richiesta e
+    # annulla_pacchetto (packages.py): senza anonimizzato_at nella condizione,
+    # una correzione arrivata subito dopo la retention rimetterebbe un'email
+    # vera su una riga anonima. È un UPDATE di massa, che parte subito e non
+    # al commit: l'IntegrityError del vincolo di unicità arriva qui, dentro il
+    # try. Senza except sarebbe un 500, con l'indirizzo nel traceback dei log
+    # (voce 50: i log non contengono indirizzi). rowcount conta le righe
+    # trovate (FOUND_ROWS su MySQL).
+    try:
+        aggiornate = db.query(User).filter(
+            User.id == user_id,
+            User.anonimizzato_at.is_(None)
+        ).update({User.email: nuova}, synchronize_session=False)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="L'email è appena stata salvata per un altro cliente: ricarica la lista.")
+    if aggiornate == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Il cliente è cambiato mentre salvavi (anonimizzato o eliminato): ricarica la lista."
+        )
+    db.commit()
+    return {"message": f"Email di {nome_cliente} aggiornata."}
