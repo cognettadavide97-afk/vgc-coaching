@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from backend.models.booking import Booking
+from backend.models.package import Package
 from backend.models.users import User
 from conftest import apri_ore, iso, studente_cookies
 
@@ -135,6 +136,51 @@ def test_il_limite_di_due_prenotazioni_attive_riparte_da_zero_con_un_altro_accou
     # indirizzo email qualsiasi: il costo per aggirarla è salito, non è
     # sparito. Accettato con la decisione P3.
     assert res_aggirata.status_code == 200, res_aggirata.text
+
+
+def test_il_limite_di_due_prenotazioni_attive_vale_solo_a_prezzo_pieno(client, db):
+    """Dalla voce 82i il limite conta e ferma solo le sessioni a prezzo pieno:
+    quelle del pacchetto sono già pagate, e il loro tetto è il credito."""
+    utente = cliente(db, "pacchetto@example.com", discord_id="666")
+    # Come il Tournament Prep: sei sessioni da 2 ore.
+    pacchetto = Package(user_id=utente.id, tipo="tour", sessioni_totali=6, sessioni_usate=0,
+                        durata_sessione_ore=2, prezzo_cents=19000)
+    db.add(pacchetto)
+    db.commit()
+    # Le regole valgono ogni settimana: i lunedì dalle 15 alle 17 per le
+    # sessioni del pacchetto, i martedì alla stessa ora per le singole. Anche
+    # le singole sono da 2 ore, come tutte le sessioni dei pacchetti: così le
+    # distingue solo il pacchetto, non la durata.
+    apri_ore(db, INIZIO, ore=2)
+    apri_ore(db, INIZIO + timedelta(days=1), ore=2)
+    lunedi = [INIZIO + timedelta(weeks=n) for n in range(4)]
+    martedi = [INIZIO + timedelta(days=1, weeks=n) for n in range(3)]
+
+    # Tre sessioni del pacchetto, una più del limite: passano tutte.
+    for ora in lunedi[:3]:
+        res = prenota(client, utente, ora, duration_hours=2, package_id=pacchetto.id)
+        assert res.status_code == 200, res.text
+
+    # Non contano per le singole: le prime due passano.
+    for ora in martedi[:2]:
+        res = prenota(client, utente, ora, duration_hours=2)
+        assert res.status_code == 200, res.text
+
+    # La terza singola trova il limite, come per chi non ha un pacchetto.
+    res_terza = prenota(client, utente, martedi[2], duration_hours=2)
+    assert res_terza.status_code == 400
+    assert res_terza.json()["detail"] == "troppe_prenotazioni_attive"
+
+    # Con il limite delle singole pieno, un'altra sessione del pacchetto passa.
+    res_quarta = prenota(client, utente, lunedi[3], duration_hours=2, package_id=pacchetto.id)
+
+    # COMPORTAMENTO SOSPETTO: chi ha un pacchetto può tenere in agenda tutte
+    # le sessioni che gli restano (col Tournament Prep sei, 12 ore) e
+    # cancellarle dal sito fino all'inizio, con il credito che torna
+    # (decisione P7), senza che al coach arrivi un avviso: lo vede dal
+    # calendario, dove l'evento sparisce, o dal pannello. Lo può fare solo
+    # chi ha già pagato. Accettato con la decisione del 26/12 (voce 82i).
+    assert res_quarta.status_code == 200, res_quarta.text
 
 
 def test_durata_non_a_listino_respinta_prima_di_toccare_il_database(client, db):

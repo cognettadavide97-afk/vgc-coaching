@@ -97,21 +97,35 @@ def create_booking(
             )
 
     # Limite anti-abuso: senza pagamento anticipato nulla impedirebbe a una
-    # sola persona di occupare più slot. Contano solo le prenotazioni
-    # confermate con sessione ancora futura. Vale per cliente, cioè per
-    # account Discord: con un secondo account (e una seconda email
-    # verificata) si aggira ancora, un costo accettato con la decisione P3.
-    # Fino all'8.3 bastava un secondo indirizzo email qualsiasi.
-    prenotazioni_attive = db.query(Booking).filter(
-        Booking.user_id == user.id,
-        Booking.status == "confirmed",
-        Booking.start_time >= ora_utc_naive()
-    ).count()
-    if prenotazioni_attive >= MAX_PRENOTAZIONI_ATTIVE:
-        raise HTTPException(
-            status_code=400,
-            detail="troppe_prenotazioni_attive"
-        )
+    # sola persona di occupare più slot. Per questo contano solo le
+    # prenotazioni a prezzo pieno, confermate e con sessione ancora futura
+    # (voce 82i): una sessione del pacchetto è già pagata, quindi non conta e
+    # non viene mai fermata, e il suo tetto è il credito, scalato più sotto
+    # con un UPDATE condizionale. Fino all'82i il limite valeva anche per
+    # lei: chi aveva comprato sei sessioni ne fissava due alla volta, e due
+    # singole in agenda gli impedivano di usare il pacchetto. Costo
+    # accettato: chi ha un pacchetto può tenere in agenda tutte le sessioni
+    # che gli restano e cancellarle fino all'inizio, con il credito che torna
+    # (P7). Il messaggio del sito è rimasto quello di prima, che parla di
+    # "prenotazioni attive" anche se contano solo le singole: decisione del
+    # 26/12, senza un testo nuovo.
+    #
+    # Vale per cliente, cioè per account Discord: con un secondo account (e
+    # una seconda email verificata) si aggira ancora, un costo accettato con
+    # la decisione P3. Fino all'8.3 bastava un secondo indirizzo email
+    # qualsiasi.
+    if package is None:
+        prenotazioni_attive = db.query(Booking).filter(
+            Booking.user_id == user.id,
+            Booking.status == "confirmed",
+            Booking.start_time >= ora_utc_naive(),
+            Booking.package_id.is_(None)
+        ).count()
+        if prenotazioni_attive >= MAX_PRENOTAZIONI_ATTIVE:
+            raise HTTPException(
+                status_code=400,
+                detail="troppe_prenotazioni_attive"
+            )
 
     # L'ora dev'essere fra quelle in vendita: la stessa domanda dell'elenco
     # pubblico (GET /disponibilita/), ripetuta qui anche se il sito propone

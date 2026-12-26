@@ -5,12 +5,11 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
-divisa nei suoi pezzi aperti, oggi 82i-82m: contesto e pezzi fatti della 82 dopo le due liste):
+divisa nei suoi pezzi aperti, oggi 82j-82m: contesto e pezzi fatti della 82 dopo le due liste):
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
   annotato il 25/12
-- [ ] 82i — Medio (voce 82): limite di 2 prenotazioni attive anche per chi ha pagato un pacchetto (`booking.py:41`)
 - [ ] 82j — Medio (voce 82): il sito parte da 1 ora e la casella del pacchetto parte non spuntata (`app.js:25`,
   `:630`): chi ha un pacchetto rischia di prenotare a prezzo pieno. Tutti i pacchetti hanno sessioni da 2 ore, e con
   1 ora la casella non compare; 🎁 Converti (82e) rimedia solo a una sessione da 2 ore ancora futura prenotata senza
@@ -48,7 +47,7 @@ divisa nei suoi pezzi aperti, oggi 82i-82m: contesto e pezzi fatti della 82 dopo
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
   `calendar_service.py:111-113` contro `clients.py:108-110`,
   `{used}` che riceve le sessioni residue (`app.js:644`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
-  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:44`; README.md, STATO_PROGETTO.md,
+  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:45`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test;
   README citato in `style.css:74`; `reauth_drive.py:16-18` (nessun controllo del token Drive: c'è la sonda della domenica). Insieme alla 54: pulizia
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
@@ -70,7 +69,7 @@ Voce 82 — Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12
 che annota questa voce, d26b5cb). Tre cose che dovrebbero essere legate sono separate: la richiesta (salvata
 dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato alla riga utente, senza
 stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:184`). Pezzi aperti:
-82i-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
+82j-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
 form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con `discord_id`, anche contro le righe
 anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato in_attesa/attivata/rifiutata, sezione
 Richieste con Attiva e Rifiuta (motivo facoltativo, nessuna email al cliente), protezione dal doppio clic con UPDATE
@@ -101,10 +100,13 @@ collegati a Discord, perché per gli altri l'email decide a chi va la riga al pr
 com'è (decisioni A, A, A, A del 25-26/12; 80ce358, 82g-2). Fatto il 26/12: 82h, tolto il bottone 🎁 Pacchetto della
 scheda Clienti (POST /admin/pacchetti risponde 405): un pacchetto nasce solo dall'Attiva di una richiesta del sito, che
 si chiude una volta sola, quindi un doppio clic non crea più due pacchetti (decisione del 26/12: il cliente lo chiede
-dal sito; sottotitolo dei pacchetti del sito senza "oppure scrivimi su Discord"; 82h). Poi, solo se e quando si vorrà: una
-scadenza commerciale dei pacchetti nuovi, dichiarata prima del pagamento e mai imposta a quelli già venduti, da far
-vedere prima a un avvocato (una decadenza è presunta vessatoria, Codice del Consumo art. 33 c.2 lett. t; quadro nel
-commit dell'82f-1)
+dal sito; sottotitolo dei pacchetti del sito senza "oppure scrivimi su Discord"; 82h). Fatto il 26/12: 82i, il limite di
+2 prenotazioni attive vale solo per le sessioni a prezzo pieno: quelle del pacchetto, già pagate, non contano e non
+vengono mai fermate, e il loro tetto è il credito; chi ha un pacchetto può tenerle tutte in agenda e cancellarle fino
+all'inizio, senza avviso al coach (costo accettato); il messaggio del sito resta com'è (decisioni del 26/12: regola A,
+testo invariato; 82i). Poi, solo se e quando si vorrà: una scadenza commerciale dei pacchetti nuovi, dichiarata prima
+del pagamento e mai imposta a quelli già venduti, da far vedere prima a un avvocato (una decadenza è presunta
+vessatoria, Codice del Consumo art. 33 c.2 lett. t; quadro nel commit dell'82f-1)
 
 Dopo le voci, rinviato il 18/12: restyling grafico a pezzi (colori in variabili CSS, pagine pubbliche, recensione.html,
 pannello), con la direzione grafica decisa dall'utente.
