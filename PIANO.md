@@ -6,6 +6,13 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
 divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo le due liste):
+- [ ] 86 — Togliere la consulenza gratuita (richiesta dell'utente, 25/12): il modulo del sito, `POST /consulenze/`, le
+  due email e l'avviso Discord, i testi in `i18n.js` e nella privacy. Comprende la 72: `get_or_create_user`
+  (`users.py:106-120`) serve solo alla consulenza, e due richieste inviate insieme con la stessa email nuova danno un
+  500. Comprende anche il login Discord per email: quando non trova il `discord_id`, cerca per email anche fra le righe
+  già collegate a un altro account Discord e ne cambia il collegamento (`discord_auth.py:177`, `:185`); una riga nuova
+  con un'email già presa dà un 500 (`:188-191`). Senza consulenza, la ricerca per email serve solo alle righe vecchie
+  senza Discord. Trovato nell'82g, annotato il 26/12
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
@@ -33,9 +40,6 @@ divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo
   interpolazione: una password con caratteri codificati (`%21`) fa fallire ogni migrazione all'avvio con un
   `ValueError` (provato il 17/12). Le password generate da Railway oggi non ne hanno. Trovato nella prova della 74,
   annotato il 17/12
-- [ ] 72 — Due richieste di consulenza inviate insieme con la stessa email nuova: `get_or_create_user` controlla e poi
-  inserisce (`users.py:106-118`), la seconda urta l'unicità dell'email e riceve un 500. Nessun dato perso. Dall'82a-1
-  la richiesta di pacchetto non passa più di qui. Trovato nella prima analisi della 49, annotato il 15/12
 - [ ] 68 — Login Discord: l'email di Discord entra in `users.email` (VARCHAR 100) senza controllo di lunghezza
   (`discord_auth.py:188-191`). Un account nuovo con email oltre 100 caratteri darebbe 1406, cioè un 500 sul callback.
   Non verificato che Discord ammetta email così lunghe. Trovato il 15/12 nel piano del 9.3. Insieme alla 75: stesso difetto, lunghezza contro colonna
@@ -129,4 +133,4 @@ condizionale (`routers/booking.py`, `cancella_prenotazione_cliente`; `routers/ad
 dove il commento "senza richieste concorrenti" non è più vero). Trovato dalla revisione dell'82e-1.
 
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
-Accorpati: 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.
+Accorpati: 72→86 (26/12) · 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.
