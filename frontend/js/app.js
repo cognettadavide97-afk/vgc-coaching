@@ -145,8 +145,8 @@ async function initDiscordLogin() {
     if (erroreDiscord) {
         window.history.replaceState({}, '', window.location.pathname);
         // Quando il cliente può rimediare da solo (email assente o non
-        // verificata su Discord) il server manda un codice con la sua
-        // traduzione; "1", o un valore sconosciuto, è l'errore generico
+        // verificata su Discord, email già di un altro cliente dalla voce
+        // 86c) il server manda un codice con la sua traduzione; "1", o un valore sconosciuto, è l'errore generico
         // (pezzo 8.1). t() restituisce la chiave stessa se manca la traduzione.
         const chiave = `errore_${erroreDiscord}`;
         alert(t(chiave) !== chiave ? t(chiave) : t('discord_login_failed'));

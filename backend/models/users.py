@@ -17,7 +17,7 @@ class User(Base):
     # mancava, la inseriva (get_or_create_user): due richieste insieme con la
     # stessa email nuova passavano entrambe la ricerca, e la seconda INSERT la
     # fermava il vincolo, con un 500 (voce 72). Oggi le righe nascono solo dal
-    # login Discord.
+    # login Discord, che il rifiuto lo intercetta (voce 86c).
     email = Column(String(100), unique=True, nullable=False)
 
     # Fino alla voce 36 qui c'era `telefono` (P6a = A): nessun modulo lo ha

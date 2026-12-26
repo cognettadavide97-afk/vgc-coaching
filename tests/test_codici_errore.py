@@ -48,7 +48,7 @@ def test_ogni_codice_ha_la_traduzione_in_entrambe_le_lingue():
 def test_ogni_motivo_di_login_rifiutato_ha_la_traduzione():
     # Pezzo 8.1: il login Discord torna al sito con ?discord_error=<codice>
     # quando il cliente può rimediare da solo (email assente o non
-    # verificata). "1" resta l'errore generico, con il suo testo
+    # verificata; dalla voce 86c anche l'email già di un altro cliente). "1" resta l'errore generico, con il suo testo
     # discord_login_failed; ogni altro codice ha la sua chiave errore_<codice>.
     testo = (RADICE / "backend" / "routers" / "discord_auth.py").read_text(encoding="utf-8")
     codici = set(re.findall(r"discord_error=([a-z]+(?:_[a-z]+)+)", testo))

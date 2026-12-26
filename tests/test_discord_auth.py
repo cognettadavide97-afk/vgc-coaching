@@ -6,10 +6,15 @@
 # monkeypatch — nessuna richiesta di rete reale in questi test, stesso
 # principio delle integrazioni finte in tests/conftest.py.
 
+import logging
 from urllib.parse import urlparse, parse_qs
+
+from sqlalchemy import event
 
 import backend.routers.discord_auth as discord_auth_router
 from backend.models.users import User
+from backend.services.auth_service import verifica_token_studente
+from conftest import TEST_ENGINE
 
 
 class RispostaFinta:
@@ -245,3 +250,237 @@ def test_callback_con_email_maiuscola_si_collega_allospite_esistente(client, db,
     assert db.query(User).count() == 1
     db.refresh(ospite)
     assert ospite.discord_id == "77"
+
+
+# ─── EMAIL GIÀ DI UN ALTRO CLIENTE (voce 86c) ─────────────────
+# Decisione dell'utente del 26/12: il login Discord è obbligatorio, e l'email
+# di un cliente resta legata al suo account Discord, salvo modifiche manuali
+# del coach. Chi non si ritrova per discord_id si collega per email solo a una
+# riga senza Discord: quelle vecchie, nate da un modulo senza login (ospiti
+# prima del pezzo 8.3, richiesta di pacchetto prima della voce 82a,
+# consulenza prima della voce 86). Una riga già collegata non passa mai a un
+# altro account, e chi arriva con la sua email torna al sito con un messaggio.
+
+def accedi(client, monkeypatch, **profilo):
+    """Il giro completo: /login per il cookie dello state, poi il ritorno da Discord."""
+    finge_scambio_discord(monkeypatch, **profilo)
+    login_res = client.get("/auth/discord/login", follow_redirects=False)
+    state = stato_da_redirect(login_res.headers["location"])
+    return client.get(f"/auth/discord/callback?code=abc&state={state}", follow_redirects=False)
+
+
+def test_un_cliente_collegato_non_passa_a_un_altro_account_con_la_stessa_email(client, db, monkeypatch, caplog):
+    """Fino all'86c la ricerca per email guardava tutte le righe: chi entrava
+    con un altro account Discord che dichiarava la stessa email (per esempio
+    lasciata libera da Mario, cambiandola su Discord) prendeva la riga di
+    Mario, con le sue prenotazioni e i suoi pacchetti."""
+    mario = User(nome="Mario", email="mario@example.com", discord_id="111", discord_tag="mario_x")
+    db.add(mario)
+    db.commit()
+    caplog.set_level(logging.INFO, logger="backend.routers.discord_auth")
+
+    res = accedi(client, monkeypatch, discord_id="222", email="Mario@Example.com", username="altro")
+
+    assert res.headers["location"] == "/?discord_error=discord_email_gia_usata"
+    assert "student_token" not in res.cookies
+    db.refresh(mario)
+    assert (mario.discord_id, mario.discord_tag) == ("111", "mario_x")
+    assert db.query(User).count() == 1
+    # Il motivo nel log, senza l'eccezione e senza l'indirizzo (voce 50): il
+    # testo dell'eccezione contiene l'email, nei parametri della INSERT che
+    # SQLAlchemy vi aggiunge e, su MySQL, nel "Duplicate entry '...'".
+    avvisi = [r for r in caplog.records if r.name == "backend.routers.discord_auth"]
+    assert [(r.levelname, r.getMessage(), r.exc_info) for r in avvisi] == [
+        ("WARNING", "Login Discord rifiutato: email già usata da un altro cliente", None)]
+    assert "mario@example.com" not in caplog.text.lower()
+
+
+def PRIMA_DELLA_INSERT(statement, precedenti):
+    return statement.lstrip().upper().startswith("INSERT INTO USERS")
+
+
+def DOPO_LA_RICERCA_PER_EMAIL(statement, precedenti):
+    return any("users.discord_id IS NULL" in p for p in precedenti)
+
+
+def _con_intruso(sql, azione, quando):
+    """Un'altra richiesta scrive fra la nostra ricerca e la nostra scrittura:
+    subito prima della INSERT, o subito dopo la ricerca per email. Su SQLite
+    c'è una sola connessione, e l'intruso scrive nella nostra transazione: per
+    questo fa anche il commit, così il rollback della nostra scrittura non
+    toglie la sua, come su MySQL, dove l'altra richiesta ha una transazione
+    sua. I lock veri si provano sul MySQL locale."""
+    scattato = []
+    precedenti = []
+
+    def intruso(conn, cursor, statement, parameters, context, executemany):
+        if not scattato and quando(statement, precedenti):
+            scattato.append(True)
+            altro = conn.connection.cursor()
+            altro.execute(sql)
+            altro.close()
+            conn.connection.commit()
+        precedenti.append(statement)
+
+    event.listen(TEST_ENGINE, "before_cursor_execute", intruso)
+    try:
+        res = azione()
+    finally:
+        event.remove(TEST_ENGINE, "before_cursor_execute", intruso)
+    assert scattato, "l'intruso non è scattato: il test non prova nulla"
+    return res
+
+
+def test_un_email_presa_nell_istante_del_primo_accesso_non_da_500(client, db, monkeypatch):
+    """Un altro account salva la stessa email fra la nostra ricerca e la
+    nostra INSERT, e il vincolo di unicità ferma la seconda riga. Fino
+    all'86c quel rifiuto arrivava al cliente come un 500."""
+    sql = "INSERT INTO users (nome, email, discord_id) VALUES ('Altro', 'nuovo@example.com', '444')"
+
+    res = _con_intruso(
+        sql, lambda: accedi(client, monkeypatch, discord_id="333", email="nuovo@example.com", username="nuovo"),
+        PRIMA_DELLA_INSERT)
+
+    assert res.headers["location"] == "/?discord_error=discord_email_gia_usata"
+    assert "student_token" not in res.cookies
+    assert [(u.discord_id, u.nome) for u in db.query(User).all()] == [("444", "Altro")]
+
+
+def test_lo_stesso_account_da_due_dispositivi_entra_sulla_stessa_riga(client, db, monkeypatch):
+    """Due primi accessi dello stesso account nello stesso istante, da due
+    dispositivi (telefono e computer, ognuno con il suo cookie dello state):
+    nessuno dei due trova la riga, il primo la crea, il secondo riceve il
+    rifiuto del vincolo. Rilegge per discord_id, trova la riga dell'altro
+    accesso ed entra: è lo stesso cliente. Due schede dello stesso browser di
+    solito non arrivano qui: il secondo /login sovrascrive il cookie dello
+    state, e il primo ritorno da Discord viene respinto prima. Ci arrivano solo
+    se il primo ritorno è già partito, con il cookie vecchio, quando la seconda
+    scheda finisce il giro."""
+    sql = "INSERT INTO users (nome, email, discord_id) VALUES ('nuovo', 'nuovo@example.com', '333')"
+
+    res = _con_intruso(
+        sql, lambda: accedi(client, monkeypatch, discord_id="333", email="nuovo@example.com", username="nuovo"),
+        PRIMA_DELLA_INSERT)
+
+    assert res.headers["location"] == "/"
+    utenti = db.query(User).all()
+    assert [(u.discord_id, u.email) for u in utenti] == [("333", "nuovo@example.com")]
+    assert verifica_token_studente(res.cookies["student_token"])["user_id"] == utenti[0].id
+
+
+def test_una_riga_vecchia_collegata_nel_frattempo_da_un_altro_account_resta_sua(client, db, monkeypatch):
+    """La ricerca per email trova la riga vecchia ancora senza Discord, ma prima
+    della scrittura un altro account la collega e fa commit. L'UPDATE
+    dell'ORM filtra per il solo id: senza la rilettura della riga prima di
+    collegarla, la riscriverebbe, e la riga passerebbe al secondo account. Chi
+    arriva secondo riceve il codice."""
+    vecchia = User(nome="Anna", email="anna@example.com")
+    db.add(vecchia)
+    db.commit()
+    sql = "UPDATE users SET discord_id = 'AAA', discord_tag = 'anna_a' WHERE email = 'anna@example.com'"
+
+    res = _con_intruso(
+        sql, lambda: accedi(client, monkeypatch, discord_id="BBB", email="anna@example.com", username="anna_b"),
+        DOPO_LA_RICERCA_PER_EMAIL)
+
+    assert res.headers["location"] == "/?discord_error=discord_email_gia_usata"
+    assert "student_token" not in res.cookies
+    db.refresh(vecchia)
+    assert (vecchia.discord_id, vecchia.discord_tag) == ("AAA", "anna_a")
+    assert db.query(User).count() == 1
+
+
+def test_una_riga_vecchia_anonimizzata_nel_frattempo_non_si_collega(client, db, monkeypatch):
+    """La retention delle 03:01 anonimizza la riga vecchia fra la ricerca per
+    email e la scrittura. Senza la rilettura il login le rimetterebbe
+    discord_id e tag, e il cliente entrerebbe in "Cliente anonimizzato". La
+    riga anonimizzata resta com'è, e nasce una riga nuova, come dopo ogni
+    anonimizzazione (voce 84)."""
+    vecchia = User(nome="Anna", email="anna@example.com")
+    db.add(vecchia)
+    db.commit()
+    sql = ("UPDATE users SET nome = 'Cliente anonimizzato', email = 'anonimizzato-{id}@anonimizzato.local', "
+           "discord_id = NULL, discord_tag = NULL, anonimizzato_at = '2026-12-26 03:01:00.000000' "
+           "WHERE id = {id}").format(id=vecchia.id)
+
+    res = _con_intruso(
+        sql, lambda: accedi(client, monkeypatch, discord_id="CCC", email="anna@example.com", username="anna_c"),
+        DOPO_LA_RICERCA_PER_EMAIL)
+
+    assert res.headers["location"] == "/"
+    db.refresh(vecchia)
+    assert (vecchia.discord_id, vecchia.email) == (None, f"anonimizzato-{vecchia.id}@anonimizzato.local")
+    nuova = db.query(User).filter(User.discord_id == "CCC").one()
+    assert nuova.email == "anna@example.com"
+    assert verifica_token_studente(res.cookies["student_token"])["user_id"] == nuova.id
+
+
+def test_il_login_non_riscrive_l_email_salvata_anche_se_verificata(client, db, monkeypatch):
+    """La regola dell'utente: l'email resta quella collegata all'account,
+    salvo modifiche manuali. Il coach la corregge dal pannello quando la
+    casella rimbalza (voce 82g), e il login successivo non la riporta a quella
+    che Discord dichiara, anche se verificata: chi si ritrova per discord_id
+    non usa l'email di Discord."""
+    cliente = User(nome="Luca", email="luca.corretta@example.com", discord_id="31")
+    db.add(cliente)
+    db.commit()
+
+    res = accedi(client, monkeypatch, discord_id="31", email="luca.vecchia@example.com", username="luca")
+
+    assert res.headers["location"] == "/"
+    db.refresh(cliente)
+    assert cliente.email == "luca.corretta@example.com"
+
+
+def test_una_riga_vecchia_eliminata_nel_frattempo_lascia_nascere_una_riga_nuova(client, db, monkeypatch):
+    """Il coach elimina la riga vecchia dal pannello fra la ricerca per email e
+    la scrittura. La rilettura non la trova più, e il primo accesso prosegue
+    come per un cliente nuovo. Prima dell'86c lo stesso caso dava un 500:
+    l'UPDATE non trovava la riga."""
+    vecchia = User(nome="Anna", email="anna@example.com")
+    db.add(vecchia)
+    db.commit()
+    sql = f"DELETE FROM users WHERE id = {vecchia.id}"
+
+    res = _con_intruso(
+        sql, lambda: accedi(client, monkeypatch, discord_id="DDD", email="anna@example.com", username="anna_d"),
+        DOPO_LA_RICERCA_PER_EMAIL)
+
+    assert res.headers["location"] == "/"
+    # SQLite riusa l'id della riga eliminata, e la sessione del test ha ancora
+    # l'oggetto vecchio con quell'id: senza expire_all lo restituirebbe com'era.
+    db.expire_all()
+    nuova = db.query(User).one()
+    assert (nuova.discord_id, nuova.email) == ("DDD", "anna@example.com")
+    assert verifica_token_studente(res.cookies["student_token"])["user_id"] == nuova.id
+
+
+def test_la_rilettura_della_riga_vecchia_chiede_un_lock_esclusivo(client, db, monkeypatch):
+    """SQLite toglie il FOR UPDATE, quindi i test di gara qui sopra passano
+    anche con una rilettura normale. Su MySQL quella rivede la fotografia della
+    prima lettura (REPEATABLE READ), non vede il collegamento o
+    l'anonimizzazione salvati da un'altra richiesta, e la gara torna. Qui la
+    rilettura vera si compila con il dialetto di MySQL, come in
+    tests/test_booking.py (voce 82e-1)."""
+    from sqlalchemy.dialects import mysql
+    from sqlalchemy.orm import Session
+    vecchia = User(nome="Anna", email="anna@example.com")
+    db.add(vecchia)
+    db.commit()
+    riletture = []
+
+    def registra(stato):
+        if stato.is_select:
+            sql = str(stato.statement.compile(dialect=mysql.dialect()))
+            if "users.id = " in sql and "users.discord_id IS NULL" in sql:
+                riletture.append(sql)
+
+    event.listen(Session, "do_orm_execute", registra)
+    try:
+        res = accedi(client, monkeypatch, discord_id="BBB", email="anna@example.com", username="anna_b")
+    finally:
+        event.remove(Session, "do_orm_execute", registra)
+
+    assert res.headers["location"] == "/"
+    assert len(riletture) == 1, riletture
+    assert riletture[0].rstrip().endswith("FOR UPDATE"), riletture[0]

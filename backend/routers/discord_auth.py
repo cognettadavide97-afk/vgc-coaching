@@ -19,6 +19,7 @@ import requests
 from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.models.users import User
@@ -148,7 +149,8 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
     # Nei due casi che il cliente può risolvere da solo, su Discord, il
     # redirect dice il motivo con un codice che il sito traduce (errore_<codice>
     # in i18n.js); "1" resta l'errore generico (pezzo 8.1). Un account
-    # registrato col solo telefono non ha email.
+    # registrato col solo telefono non ha email. Un terzo codice, più sotto,
+    # dice che l'email è già di un altro cliente (voce 86c).
     if not discord_id:
         return RedirectResponse("/?discord_error=1")
     if not email:
@@ -162,6 +164,23 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
     # senza Discord: ha prenotato come ospite prima del pezzo 8.3, o ha
     # scritto dal modulo di richiesta pacchetto prima della voce 82a, o da
     # quello di consulenza prima della voce 86.
+    #
+    # Punto delicato (CLAUDE.md), dalla ricerca al commit. Regola
+    # dell'utente (voce 86c, 26/12): l'email di un cliente resta legata al
+    # suo account Discord, salvo modifiche manuali del coach. Quindi:
+    # - il fallback guarda solo le righe senza discord_id. Fino all'86c
+    #   guardava tutte le righe, e un altro account con la stessa email (per
+    #   esempio lasciata libera dal cliente cambiandola su Discord) prendeva
+    #   la sua riga, con prenotazioni e pacchetti;
+    # - una riga già collegata con quell'email non si tocca: l'INSERT della
+    #   riga nuova la urta contro il vincolo di unicità, e il cliente torna al
+    #   sito con il motivo. Non c'è una ricerca apposta prima: il vincolo
+    #   serve comunque, perché fra la ricerca e la scrittura un'altra
+    #   richiesta può salvare la stessa email;
+    # - la riga vecchia trovata per email si rilegge con un lock prima di
+    #   collegarla (qui sotto), per la stessa gara.
+    # La suite le gare le riproduce con un "intruso" (tests/test_discord_auth.py);
+    # i lock veri di MySQL si provano sul MySQL locale.
     user = db.query(User).filter(User.discord_id == discord_id).first()
     if not user:
         # Da qui l'email di Discord diventa l'identità del cliente: collega
@@ -175,7 +194,36 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
         # quella che Discord restituisce non si usa.
         if not discord_user.get("verified"):
             return RedirectResponse("/?discord_error=discord_email_non_verificata")
-        user = db.query(User).filter(User.email == email).first()
+        user = db.query(User).filter(User.email == email, User.discord_id.is_(None)).first()
+        if user:
+            # La ricerca qui sopra non blocca niente: fra lei e il commit un
+            # altro accesso può collegare la stessa riga, o la retention
+            # anonimizzarla. L'UPDATE dell'ORM filtra per il solo id, e su
+            # MySQL una UPDATE scrive sull'ultima versione salvata, non sulla
+            # fotografia di REPEATABLE READ: la riga passerebbe a questo
+            # account senza errore, o una riga anonimizzata tornerebbe
+            # collegata. Per questo si rilegge con FOR UPDATE, che vede
+            # l'ultima versione e blocca la riga fino al commit (un lock sulla
+            # sola riga, cercata per chiave primaria), con le condizioni
+            # dentro: torna solo se c'è ancora, è senza Discord e non è
+            # anonimizzata. Altrimenti si prosegue come per un cliente nuovo:
+            # se la riga è stata collegata, l'INSERT urta la sua email e decide
+            # il ramo except; se è stata anonimizzata, o eliminata dal
+            # pannello, l'email non c'è più e nasce una riga nuova, come dopo
+            # ogni anonimizzazione (voce 84). populate_existing riscrive
+            # l'oggetto che la sessione ha già dalla ricerca, invece di
+            # restituirlo con i valori di allora. SQLite toglie il FOR UPDATE:
+            # che ci sia lo controlla un test, con il dialetto di MySQL. Un FOR
+            # UPDATE sulla ricerca per email, invece, quando non trova la riga
+            # blocca un intervallo dell'indice, contro cui le INSERT degli
+            # altri accessi andrebbero in deadlock (1213).
+            user = (
+                db.query(User)
+                .filter(User.id == user.id, User.discord_id.is_(None), User.anonimizzato_at.is_(None))
+                .with_for_update()
+                .populate_existing()
+                .first()
+            )
 
     if user:
         # Collega l'account Discord all'utente esistente. Il tag si riscrive
@@ -189,7 +237,25 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
         user = User(nome=username, email=email, discord_id=discord_id, discord_tag=discord_tag)
         db.add(user)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Il database rifiuta la riga: l'email, o il discord_id, è già su
+        # un'altra. Il rollback chiude la transazione fallita; la ricerca che
+        # segue ne apre una nuova, e su MySQL (REPEATABLE READ) solo così vede
+        # le righe salvate nel frattempo. Se c'è una riga con questo
+        # discord_id è dello stesso account, al primo accesso da due
+        # dispositivi nello stesso istante: l'altro accesso l'ha appena
+        # creata, o collegata, e il cliente entra. Altrimenti l'email è di un
+        # altro cliente. Nel log il motivo senza l'eccezione: il suo testo
+        # contiene l'email, nei parametri della scrittura che SQLAlchemy vi
+        # aggiunge e, su MySQL, nel messaggio del database ("Duplicate entry
+        # '...' for key"), e nei log non ci va (voce 50).
+        db.rollback()
+        user = db.query(User).filter(User.discord_id == discord_id).first()
+        if not user:
+            logger.warning("Login Discord rifiutato: email già usata da un altro cliente")
+            return RedirectResponse("/?discord_error=discord_email_gia_usata")
     db.refresh(user)
 
     # Da qui in avanti Discord non è più coinvolto: la sessione è retta da

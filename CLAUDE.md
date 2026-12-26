@@ -44,6 +44,7 @@ Le voci citate dai commenti: 1-45 in `_archivio_audit/PIANO_ANALISI_2026-09.md`,
 - `routers/admin/bookings.py` — `aggiorna_stato`, `converti_in_sessione_del_pacchetto`, `sposta_prenotazione`
 - `routers/admin/packages.py` — `_chiudi_richiesta`, `annulla_pacchetto`
 - `routers/booking.py` — `create_booking`, dal commit in poi (evento Google)
+- `routers/discord_auth.py` — `discord_callback`, dalla ricerca del cliente al commit
 - `services/booking_service.py` — `libera_slot_prenotazione`, `restituisci_credito_pacchetto`
 - `services/google_oauth_service.py` — `credenziali_oauth_google`
 - `scheduler.py` — `TOLLERANZA_RITARDI` e `BackgroundScheduler` senza fuso orario

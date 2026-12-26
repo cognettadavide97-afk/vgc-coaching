@@ -6,13 +6,6 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
 divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo le due liste):
-- [ ] 86 — Togliere la consulenza gratuita (richiesta dell'utente, 25/12). Fatto il 26/12: il modulo è uscito dal sito,
-  senza niente al suo posto, e la privacy nomina la richiesta di pacchetto (86a); il server non ha più `POST /consulenze/`,
-  le due email, l'avviso Discord né `get_or_create_user`, e con lei è chiusa la 72 (86b). Resta il login Discord per
-  email (86c): quando non trova il `discord_id`, cerca per email anche fra le righe già collegate a un altro account
-  Discord e ne cambia il collegamento (`discord_auth.py:178`, `:186`); una riga nuova con un'email già presa dà un 500
-  (`:189-192`). Decisioni del 26/12: ricerca solo fra le righe senza Discord, che ormai sono solo quelle vecchie, e
-  messaggio proprio per il conflitto. Trovato nell'82g, annotato il 26/12
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
@@ -51,7 +44,7 @@ divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo
 - [ ] 84 — Retention, due dettagli. Il login non conta come attività (`retention_service.py:60-67`): chi entra nel
   sito ma per 24 mesi non prenota, non compra e non chiede pacchetti viene anonimizzato, e al login dopo il callback
   non lo ritrova (`discord_id` vuoto, email anonimizzata) e crea una riga nuova senza lo storico
-  (`discord_auth.py:165-189`); i crediti li protegge l'82f. È quello che dice la privacy, ma il cliente potrebbe non
+  (`discord_auth.py:184-237`); i crediti li protegge l'82f. È quello che dice la privacy, ma il cliente potrebbe non
   aspettarselo. La soglia è 30 × `RETENTION_MONTHS` giorni (`retention_service.py:41-44`, approssimazione voluta):
   720 giorni, circa 10 in meno dei 24 mesi promessi dalla privacy (`privacy_retention_p`). Trovato nell'82f,
   annotato il 25/12. Insieme alla 85: testi della privacy
@@ -80,7 +73,7 @@ Da osservare (si interviene solo dopo aver guardato; la 78 conviene farla presto
 Voce 82 — Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa completa del 18/12 nel commit
 che annota questa voce, d26b5cb). Tre cose che dovrebbero essere legate sono separate: la richiesta (salvata
 dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato alla riga utente, senza
-stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:165`). Pezzi aperti:
+stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:184`). Pezzi aperti:
 82h-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
 form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con `discord_id`, anche contro le righe
 anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato in_attesa/attivata/rifiutata, sezione
@@ -130,7 +123,7 @@ condizionale (`routers/booking.py`, `cancella_prenotazione_cliente`; `routers/ad
 dove il commento "senza richieste concorrenti" non è più vero). Trovato dalla revisione dell'82e-1.
 
 Nota (26/12, solo da sapere, non da correggere): al primo accesso con Discord un'email più lunga di 100 caratteri non
-entra in `users.email` (VARCHAR 100, `discord_auth.py:189-192`) e dà un 500 sul callback (1406 su MySQL); non è
+entra in `users.email` (VARCHAR 100, `discord_auth.py:237-241`) e dà un 500 sul callback (1406 su MySQL); non è
 verificato che Discord ammetta email così lunghe. Era la voce 68: per scelta dell'utente non si corregge, e se accade si
 allunga la colonna.
 
