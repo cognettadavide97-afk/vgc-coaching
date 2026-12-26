@@ -268,7 +268,7 @@ def correggi_email_cliente(
 
     # Fra i controlli e la scrittura può arrivare qualcun altro: la retention
     # delle 03:01 che anonimizza il cliente, l'Elimina da un'altra scheda, un
-    # primo login Discord o una consulenza con lo stesso indirizzo. Per questo
+    # primo login Discord con lo stesso indirizzo. Per questo
     # un solo UPDATE con la condizione dentro, come _chiudi_richiesta e
     # annulla_pacchetto (packages.py): senza anonimizzato_at nella condizione,
     # una correzione arrivata subito dopo la retention rimetterebbe un'email

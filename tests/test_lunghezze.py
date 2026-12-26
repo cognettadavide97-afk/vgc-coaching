@@ -22,11 +22,10 @@ from backend.models.review import Review
 from backend.models.users import User
 from backend.models.package_request import PackageRequest
 from backend.schemas.booking import BookingCreate
-from backend.schemas.consulenza import ConsulenzaCreate
 from backend.schemas.review import ReviewCreate
 from backend.schemas.pacchetto_richiesta import PacchettoRichiestaCreate, RifiutoRichiesta
 from backend.schemas.users import CorrezioneEmail
-from conftest import apri_ore, iso, studente_cookies
+from conftest import admin_headers, apri_ore, iso, studente_cookies
 
 INIZIO = datetime(2030, 1, 7, 14, 0)
 TEXT_MYSQL_CARATTERI = 65535 // 4   # utf8mb4: fino a 4 byte a carattere
@@ -44,9 +43,6 @@ def _limite(schema, campo):
 
 
 @pytest.mark.parametrize("schema, campo, colonna", [
-    (ConsulenzaCreate, "nome", User.__table__.c.nome),
-    (ConsulenzaCreate, "email", User.__table__.c.email),
-    (ConsulenzaCreate, "discord_tag", User.__table__.c.discord_tag),
     (BookingCreate, "nome", User.__table__.c.nome),
     (BookingCreate, "vod_link", Booking.__table__.c.vod_link),
     (BookingCreate, "replay_code", Booking.__table__.c.replay_code),
@@ -99,18 +95,6 @@ def test_un_testo_troppo_lungo_nella_prenotazione_riceve_422(client, db, campo, 
     assert db.query(Booking).count() == 0
 
 
-@pytest.mark.parametrize("campo, valore", [
-    ("discord_tag", "x" * 101),
-    ("messaggio", "x" * 2001),
-], ids=["discord_tag", "messaggio"])
-def test_un_testo_troppo_lungo_nella_consulenza_riceve_422(client, db, campo, valore):
-    res = client.post("/consulenze/", json={"nome": "Luigi", "email": "luigi@example.com", campo: valore})
-
-    assert res.status_code == 422
-    assert res.json()["detail"][0]["type"] == "string_too_long"
-    assert db.query(User).count() == 0
-
-
 def test_un_messaggio_troppo_lungo_nella_richiesta_di_pacchetto_riceve_422(client, db):
     # Dalla voce 82a la richiesta chiede il login: resta da limitare solo il
     # messaggio, e il cliente del cookie è l'unica riga.
@@ -140,29 +124,22 @@ def test_un_commento_troppo_lungo_nella_recensione_riceve_422(client, db):
     assert db.query(Review).count() == 0
 
 
-# ─── L'email: il limite dopo il minuscolo ─────────────────────
-
-def _email_di(lunghezza):
-    dominio = "@example.com"
-    return "a" * (lunghezza - len(dominio)) + dominio
-
+# ─── L'email: 100 caratteri entrano ───────────────────────────
+# Dalla voce 86 l'unica email scritta a mano è la correzione del coach (82g),
+# e 101 caratteri lì danno 422 (tests/test_admin.py). Fino alla voce 86 il
+# limite lo provava il modulo di consulenza, anche con "İ" * 46: 58 caratteri
+# che in minuscolo diventano 104, perché il limite si controlla dopo il
+# minuscolo (EmailCliente). La correzione rifiuta ogni carattere non ASCII,
+# quindi quel caso non può più arrivare alla colonna.
 
 def test_un_email_di_100_caratteri_entra(client, db):
-    res = client.post("/consulenze/", json={"nome": "Luigi", "email": _email_di(100)})
+    email = "a" * 88 + "@example.com"
+    utente = User(nome="Cliente Test", email="cliente@example.com", discord_id="111")
+    db.add(utente)
+    db.commit()
+
+    res = client.patch(f"/admin/clienti/{utente.id}/email", headers=admin_headers(), json={"email": email})
 
     assert res.status_code == 200, res.text
-    assert db.query(User).one().email == _email_di(100)
-
-
-@pytest.mark.parametrize("email", [
-    _email_di(101),
-    # 58 caratteri che in minuscolo diventano 104: "İ" si scrive con due
-    # caratteri. Un limite controllato prima del minuscolo li lascerebbe
-    # passare, e la colonna da 100 darebbe il 1406.
-    "İ" * 46 + "@example.com",
-], ids=["101_caratteri", "allungata_dal_minuscolo"])
-def test_un_email_troppo_lunga_riceve_422(client, db, email):
-    res = client.post("/consulenze/", json={"nome": "Luigi", "email": email})
-
-    assert res.status_code == 422
-    assert db.query(User).count() == 0
+    db.expire_all()
+    assert db.get(User, utente.id).email == email

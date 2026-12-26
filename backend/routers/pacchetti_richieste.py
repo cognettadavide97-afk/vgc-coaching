@@ -70,6 +70,8 @@ def richiedi_pacchetto(
     riga = PackageRequest(user_id=studente.id, tipo=richiesta.tipo, messaggio=richiesta.messaggio)
     db.add(riga)
     db.commit()
+    # refresh rilegge i campi valorizzati all'inserimento (id, created_at):
+    # l'id serve subito, nel riferimento dei log.
     db.refresh(riga)
 
     invia_conferma_richiesta_pacchetto(

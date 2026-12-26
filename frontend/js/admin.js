@@ -959,8 +959,9 @@ async function caricaClienti(pagina = 1) {
             </table>
             ${renderPaginazione(dati, 'caricaClienti')}
         `;
-        // Il nome del cliente (dato pubblico, dal form senza login) non è
-        // più interpolato negli onclick: i bottoni portano solo data-id, e
+        // Il nome del cliente (lo sceglie il cliente: username Discord o nome
+        // del passo 2 della prenotazione; fino alla voce 86 anche il form di
+        // consulenza, senza login) non è più interpolato negli onclick: i bottoni portano solo data-id, e
         // il gestore delegato ritrova il cliente qui per id — vedi il blocco
         // "AZIONI SU RIGHE" in cima al file per il perché (protezione XSS).
         clientiPerId = {};

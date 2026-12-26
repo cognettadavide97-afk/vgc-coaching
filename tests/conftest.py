@@ -173,7 +173,6 @@ def integrazioni_esterne_finte(monkeypatch):
     sostituzione a fine test, quindi non serve "ripristinare" nulla a mano.
     """
     import backend.routers.booking as booking_router
-    import backend.routers.consulenza as consulenza_router
     import backend.routers.pacchetti_richieste as pacchetti_richieste_router
     import backend.routers.admin.packages as packages_router
 
@@ -186,15 +185,11 @@ def integrazioni_esterne_finte(monkeypatch):
     monkeypatch.setattr(booking_router, "invia_notifica_admin", lambda **kwargs: None)
     monkeypatch.setattr(booking_router, "invia_notifica_discord", lambda **kwargs: None)
 
-    # Stessa cosa per consulenza.py e pacchetti_richieste.py, che chiamano
-    # email e Discord come booking.py. Come le altre finte servono ai log, non
-    # alla sicurezza: le credenziali sono già svuotate e la rete è chiusa (in
-    # cima al file). Per lo stesso motivo una suite verde non dice nulla su
-    # queste integrazioni.
-    monkeypatch.setattr(consulenza_router, "invia_conferma_richiesta_consulenza", lambda **kwargs: None)
-    monkeypatch.setattr(consulenza_router, "invia_notifica_richiesta_consulenza_admin", lambda **kwargs: None)
-    monkeypatch.setattr(consulenza_router, "invia_richiesta_consulenza_discord", lambda **kwargs: None)
-
+    # Stessa cosa per pacchetti_richieste.py, che chiama email e Discord come
+    # booking.py (fino alla voce 86 anche consulenza.py). Come le altre finte
+    # servono ai log, non alla sicurezza: le credenziali sono già svuotate e la
+    # rete è chiusa (in cima al file). Per lo stesso motivo una suite verde non
+    # dice nulla su queste integrazioni.
     monkeypatch.setattr(pacchetti_richieste_router, "invia_conferma_richiesta_pacchetto", lambda **kwargs: None)
     monkeypatch.setattr(pacchetti_richieste_router, "invia_notifica_richiesta_pacchetto_admin", lambda **kwargs: None)
     monkeypatch.setattr(pacchetti_richieste_router, "invia_richiesta_pacchetto_discord", lambda **kwargs: None)

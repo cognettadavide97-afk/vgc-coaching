@@ -205,7 +205,7 @@ def test_cliente_gia_collegato_entra_anche_con_email_discord_non_verificata(clie
 
 def test_il_tag_discord_si_aggiorna_a_ogni_login(client, db, monkeypatch):
     # Pezzo 8.1: il tag scritto a mano in un modulo (o inventato da chi ha
-    # usato l'email altrui nella richiesta di consulenza) restava per sempre,
+    # usato l'email altrui nel modulo di consulenza, fino alla voce 86) restava per sempre,
     # e cambiare username su Discord non lo aggiornava: il coach avrebbe
     # contattato un handle sbagliato. Ora vale quello che Discord dice al login.
     da_modulo = User(nome="Mario", email="mario@example.com", discord_tag="tag_inventato")

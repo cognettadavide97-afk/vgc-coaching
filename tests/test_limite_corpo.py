@@ -27,7 +27,7 @@ def test_la_soglia_e_quella_decisa():
 
 
 def test_un_corpo_oltre_la_soglia_riceve_413(client):
-    risposta = client.post("/consulenze/", content=b"x" * (LIMITE + 1), headers=JSON)
+    risposta = client.post("/pacchetti-richieste/", content=b"x" * (LIMITE + 1), headers=JSON)
 
     assert risposta.status_code == 413
     assert risposta.json() == {"detail": "corpo_troppo_grande"}
@@ -35,8 +35,10 @@ def test_un_corpo_oltre_la_soglia_riceve_413(client):
 
 def test_un_corpo_esattamente_alla_soglia_arriva_a_fastapi(client):
     # Il confine è "oltre", non "da": questo arriva alla validazione, che lo
-    # rifiuta perché non è JSON.
-    risposta = client.post("/consulenze/", content=b"x" * LIMITE, headers=JSON)
+    # rifiuta perché non è JSON. FastAPI legge il corpo prima delle
+    # dipendenze, quindi il 422 arriva anche senza il cookie del login. Fino
+    # alla voce 86 il bersaglio era POST /consulenze/, che non chiedeva login.
+    risposta = client.post("/pacchetti-richieste/", content=b"x" * LIMITE, headers=JSON)
 
     assert risposta.status_code == 422
 
@@ -47,7 +49,7 @@ def test_un_corpo_a_pezzi_senza_dimensione_dichiarata_riceve_413(client):
     # della dichiarazione.
     pezzi = (b"x" * 1024 for _ in range(300))
 
-    risposta = client.post("/consulenze/", content=pezzi, headers=JSON)
+    risposta = client.post("/pacchetti-richieste/", content=pezzi, headers=JSON)
 
     assert risposta.status_code == 413
 

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import event
 
 import backend.routers.booking as booking_router
@@ -14,6 +15,7 @@ import backend.services.calendar_service as calendar_service
 from backend.models.booking import Booking
 from backend.models.package import Package
 from backend.models.users import User
+from backend.schemas.users import NomeCliente
 from conftest import TEST_ENGINE, TestingSessionLocal, admin_headers, apri_ore, iso, studente_cookies
 
 ROME_TZ = ZoneInfo("Europe/Rome")
@@ -259,6 +261,15 @@ def test_un_a_capo_nel_nome_diventa_uno_spazio(client, db):
 
     assert res.status_code == 200, res.text
     assert db.query(User).filter(User.id == utente["id"]).one().nome == "Mario Rossi"
+
+
+def test_un_nome_di_soli_spazi_non_e_un_nome():
+    """Il rifiuto di NomeCliente (backend/schemas/users.py) oggi nessuna
+    richiesta lo raggiunge: nella prenotazione un nome di soli spazi diventa
+    assente prima (test qui sopra). Resta per uno schema che il nome lo
+    chieda, come la consulenza fino alla voce 86, e si prova senza endpoint."""
+    with pytest.raises(ValidationError):
+        TypeAdapter(NomeCliente).validate_python(" \n\t ")
 
 
 def test_categoria_inventata_respinta(client, db):
@@ -897,9 +908,11 @@ def test_cancellare_una_sessione_a_prezzo_pieno_non_tocca_i_pacchetti(client, db
 # ─── EMAIL CON MAIUSCOLE (voce 9) ────────────────────────────
 # Fino al pezzo 8.3 qui c'erano due test sul confronto fra l'email scritta
 # da un ospite e quella salvata. Quel confronto non esiste più: chi prenota
-# è nel cookie. La regola "ogni email entra in minuscolo" resta per i moduli
-# pubblici e per il login Discord, e la provano
-# tests/test_percorsi_critici_ingresso.py e tests/test_discord_auth.py.
+# è nel cookie. La regola "ogni email entra in minuscolo" resta per il login
+# Discord e per la correzione del coach (voce 82g), e la provano
+# tests/test_discord_auth.py e tests/test_admin.py. Fino alla voce 86 valeva
+# anche per il modulo di consulenza, provata in
+# tests/test_percorsi_critici_ingresso.py.
 
 
 # ─── Evento Calendar dopo il commit (voci 11-12) ──────────────

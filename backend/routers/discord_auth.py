@@ -7,8 +7,9 @@ lato server per un access token con cui leggere identità ed email.
 Dal pezzo 8.3 (decisione P3, voce 14) il login è obbligatorio per
 prenotare: fino ad allora si prenotava anche come ospite. Serve inoltre per
 usare i pacchetti, consultare lo storico e cancellare le proprie
-prenotazioni e, dalla voce 82a, per chiedere un pacchetto. Il modulo di
-consulenza resta senza login.
+prenotazioni e, dalla voce 82a, per chiedere un pacchetto. Fino alla voce
+86 restava senza login il modulo di consulenza, tolto: da allora nessuna
+riga di cliente nasce senza Discord.
 """
 
 import os
@@ -159,8 +160,8 @@ def discord_callback(request: Request, code: str = None, error: str = None, stat
 
     # Ricerca per discord_id, con fallback sull'email per chi è già cliente
     # senza Discord: ha prenotato come ospite prima del pezzo 8.3, o ha
-    # scritto dal modulo di consulenza o, fino alla voce 82a, da quello di
-    # richiesta pacchetto.
+    # scritto dal modulo di richiesta pacchetto prima della voce 82a, o da
+    # quello di consulenza prima della voce 86.
     user = db.query(User).filter(User.discord_id == discord_id).first()
     if not user:
         # Da qui l'email di Discord diventa l'identità del cliente: collega

@@ -95,9 +95,9 @@ class BookingCreate(BaseModel):
         Altrimenti "   " sostituirebbe il nome del profilo con un nome vuoto,
         che il calendario e le email mostrerebbero così. Gira prima di
         NomeCliente (mode="before"), che un nome vuoto lo rifiuterebbe: qui
-        è facoltativo, nel modulo di consulenza no (pezzo 9.2; fino alla voce
-        82a anche in quello di pacchetto, che oggi il nome lo prende
-        dall'account Discord).
+        è facoltativo (pezzo 9.2). Era obbligatorio nel modulo di consulenza,
+        fino alla voce 86, e in quello di pacchetto fino alla voce 82a: oggi
+        il nome della richiesta viene dall'account Discord.
         """
         if not isinstance(v, str):
             return v

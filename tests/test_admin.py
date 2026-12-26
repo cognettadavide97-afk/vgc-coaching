@@ -607,19 +607,20 @@ def test_non_si_corregge_l_email_di_un_cliente_anonimizzato(client, db):
 
 
 def test_un_email_gia_di_un_altro_cliente_riceve_409(client, db):
-    """Caso realistico: dopo il rimbalzo il cliente ha scritto dalla
-    consulenza col nuovo indirizzo, e quella riga esiste già. Il coach
-    controlla e decide: l'unione delle due righe non c'è. Il nuovo indirizzo
-    arriva con le maiuscole: il confronto avviene dopo il minuscolo."""
+    """Caso realistico: dopo il rimbalzo il nuovo indirizzo è già su
+    un'altra riga, nata da un vecchio modulo senza login (fino alla voce 86
+    anche la consulenza). Il coach controlla e decide: l'unione delle due
+    righe non c'è. Il nuovo indirizzo arriva con le maiuscole: il confronto
+    avviene dopo il minuscolo."""
     utente = crea_utente(client)
-    altro = User(nome="Mario Consulenza", email="mario.nuova@example.com")
+    altro = User(nome="Mario Vecchio", email="mario.nuova@example.com")
     db.add(altro)
     db.commit()
 
     res = _correggi_email(client, utente["id"], {"email": "Mario.Nuova@example.com"})
 
     assert res.status_code == 409
-    assert res.json()["detail"] == f"L'email è già del cliente Mario Consulenza (#{altro.id})."
+    assert res.json()["detail"] == f"L'email è già del cliente Mario Vecchio (#{altro.id})."
     assert _email_salvata(db, utente["id"]) == "mario@example.com"
 
 
@@ -697,7 +698,7 @@ def _con_intruso_prima_dell_update(sql, azione):
 
 
 def test_un_email_presa_da_un_altro_nel_frattempo_riceve_409(client, db):
-    """Un primo login Discord, o una consulenza, salva lo stesso indirizzo
+    """Un primo login Discord salva lo stesso indirizzo
     dopo il controllo: il vincolo di unicità ferma l'UPDATE, e il pannello
     riceve un 409 invece di un 500 con l'indirizzo nel log (voce 50)."""
     utente = crea_utente(client)

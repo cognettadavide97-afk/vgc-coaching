@@ -1,16 +1,21 @@
 # Percorsi critici — INGRESSO DEI DATI.
 #
 # Questo file documenta come il sistema accetta i dati che arrivano da
-# fuori: il cliente che nasce dai moduli pubblici (POST /consulenze/) e la
-# creazione della prenotazione (POST /bookings/). Sono i punti in cui un
-# valore scritto dal browser entra nel database, e quindi quelli in cui un
-# comportamento inatteso si propaga a tutto il resto. Fino al pezzo 4.6a
+# fuori: la creazione della prenotazione (POST /bookings/), il punto in cui
+# entrano più valori scritti dal browser, e quindi quello in cui un
+# comportamento inatteso si propaga a tutto il resto (richiesta di pacchetto
+# e recensione hanno i loro test: tests/test_richieste.py,
+# tests/test_reviews.py). Fino alla voce 86
+# c'era anche il cliente che nasceva dal modulo pubblico di consulenza
+# (POST /consulenze/, get_or_create_user), senza login. Fino al pezzo 4.6a
 # c'era anche la creazione dello slot dal pannello (POST /slots/), sparita
 # con gli slot: l'ora italiana delle regole la provano i test del calcolo
 # (tests/test_disponibilita.py, test_l_ora_legale_sposta_l_orario_utc).
 # Fino al pezzo 8.3 c'era la registrazione pubblica POST /users/, tolta con
 # il login Discord obbligatorio per prenotare (decisione P3, voce 14): chi
-# prenota nasce dal callback di Discord (tests/test_discord_auth.py).
+# prenota nasce dal callback di Discord (tests/test_discord_auth.py). Le due
+# porte chiuse, POST /users/ e POST /consulenze/, le sorveglia
+# tests/test_superficie.py.
 #
 # I test NON dicono come il sistema dovrebbe comportarsi: dicono come si
 # comporta oggi. Dove il comportamento attuale è discutibile il test passa
@@ -40,13 +45,6 @@ def rome_naive_utc(anno, mese, giorno, ora):
 INIZIO = rome_naive_utc(2030, 1, 7, 15)
 
 
-def chiedi_consulenza(client, email, nome="Cliente Test"):
-    """Il modulo pubblico della consulenza gratuita: nessun login."""
-    res = client.post("/consulenze/", json={"nome": nome, "email": email})
-    assert res.status_code == 200, res.text
-    return res
-
-
 def cliente(db, email, discord_id):
     """Cliente con il suo account Discord, come dopo il primo login."""
     utente = User(nome="Cliente Test", email=email, categoria="senior", discord_id=discord_id)
@@ -62,43 +60,11 @@ def prenota(client, utente, inizio, **campi):
     })
 
 
-# ─── MODULI PUBBLICI: get_or_create_user, senza login ───
-
-def test_due_richieste_con_la_stessa_email_non_creano_un_secondo_utente(client, db):
-    """La seconda richiesta con la stessa email riusa la riga esistente.
-
-    È il comportamento su cui si reggono i moduli pubblici: chi ha già
-    scritto o prenotato non deve ricevere un errore "email già presente".
-    Fino al pezzo 8.3 lo provava la registrazione POST /users/.
-    """
-    chiedi_consulenza(client, "mario@example.com", nome="Mario")
-    chiedi_consulenza(client, "mario@example.com", nome="Nome Diverso")
-
-    assert db.query(User).count() == 1
-
-    # I dati della prima richiesta restano: la seconda non aggiorna il nome.
-    # Un modulo pubblico non prova chi lo compila, e non deve poter
-    # riscrivere il profilo di un cliente di cui conosce l'email.
-    assert db.query(User).first().nome == "Mario"
-
-
-def test_il_modulo_pubblico_non_restituisce_il_numero_del_cliente(client, db):
-    """Né POST /users/ né la consulenza dicono a chi chiama il numero di un cliente.
-
-    Fino al pezzo 8.3 POST /users/ restituiva l'id di un utente
-    PREESISTENTE a chiunque ne conoscesse l'email, e con id ed email un
-    ospite prenotava a nome di quel cliente (voce 14). L'endpoint non c'è
-    più. Fino alla voce 31 restava GET /users/ (solo admin) e POST riceveva
-    405, metodo non ammesso; tolto anche quello, l'indirizzo non esiste e
-    la risposta è 404.
-    """
-    chiedi_consulenza(client, "vittima@example.com", nome="Vittima")
-
-    assert client.post("/users/", json={"nome": "Attaccante", "email": "vittima@example.com"}).status_code == 404
-
-    risposta = chiedi_consulenza(client, "vittima@example.com", nome="Attaccante")
-    assert "id" not in risposta.json()
-
+# ─── SENZA LOGIN: nessuna porta d'ingresso ───
+# Fino alla voce 86 qui c'erano anche i test di get_or_create_user, la
+# funzione del modulo di consulenza: due richieste con la stessa email non
+# creavano un secondo cliente né ne riscrivevano il nome, e la risposta non
+# conteneva il numero del cliente.
 
 def test_senza_login_non_si_prenota_nemmeno_conoscendo_numero_ed_email(client, db):
     """Il vecchio percorso dell'impersonazione, oggi chiuso (pezzo 8.3).
@@ -121,24 +87,6 @@ def test_senza_login_non_si_prenota_nemmeno_conoscendo_numero_ed_email(client, d
     assert res.status_code == 401
     assert res.json()["detail"] == "login_richiesto"
     assert db.query(Booking).count() == 0
-
-
-def test_email_con_maiuscole_diverse_ritrova_lo_stesso_utente(client, db):
-    """L'email entra in minuscolo, quindi il confronto non dipende dal motore.
-
-    Prima `get_or_create_user` (backend/routers/users.py) confrontava
-    l'email così come scritta, e l'esito dipendeva dalla collation: su
-    SQLite (case-sensitive) nascevano due clienti per la stessa persona, su
-    MySQL (case-insensitive) tornava l'utente esistente, con un'email
-    diversa da quella digitata, e il confronto del ramo ospite in
-    booking.py (tolto nell'8.3) rispondeva 403. Ora EmailNormalizzata
-    (backend/schemas/users.py) la mette in minuscolo all'ingresso (voce 9).
-    """
-    chiedi_consulenza(client, "mario@example.com")
-    chiedi_consulenza(client, "Mario@Example.com")
-
-    assert db.query(User).count() == 1
-    assert db.query(User).first().email == "mario@example.com"
 
 
 # ─── PRENOTAZIONE: cosa il server accetta e cosa decide da sé ───

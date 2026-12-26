@@ -41,7 +41,6 @@ import backend.routers.booking as bookings
 import backend.routers.users as users
 import backend.routers.admin as admin
 import backend.routers.discord_auth as discord_auth
-import backend.routers.consulenza as consulenza
 import backend.routers.pacchetti_richieste as pacchetti_richieste
 import backend.routers.disponibilita as disponibilita
 import backend.routers.listino as listino
@@ -328,7 +327,6 @@ app.include_router(bookings.router)
 app.include_router(users.router)
 app.include_router(admin.router)
 app.include_router(discord_auth.router)
-app.include_router(consulenza.router)
 app.include_router(pacchetti_richieste.router)
 app.include_router(disponibilita.router)
 app.include_router(listino.router)

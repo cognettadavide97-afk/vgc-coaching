@@ -7,6 +7,10 @@ chiunque ne conoscesse l'email, e con quello si prenotava a suo nome
 (voce 14). Dal login obbligatorio (decisione P3) non serve più. Fino alla
 voce 31 c'era anche GET /users/, l'elenco di tutti i clienti per l'admin:
 nessuna pagina lo chiamava, perché il pannello usa GET /admin/clienti.
+Fino alla voce 86 qui viveva anche `get_or_create_user`: ritrovava un
+cliente dalla sola email, o lo creava, per il modulo pubblico di consulenza,
+che non chiedeva il login. Due richieste simultanee con la stessa email
+nuova facevano entrambe l'INSERT, e la seconda riceveva un 500 (voce 72).
 
 Qui vivono anche le dependency `get_studente_opzionale` e `get_studente`,
 usate dagli altri router per riconoscere lo studente dal cookie di
@@ -20,7 +24,7 @@ from backend.database import get_db
 from backend.models.users import User
 from backend.models.booking import Booking
 from backend.models.package import Package
-from backend.schemas.users import UserCreate, UserResponse
+from backend.schemas.users import UserResponse
 from backend.services.auth_service import verifica_token_studente
 from backend.services.listino_service import CATALOGO_PACCHETTI
 from typing import Optional
@@ -91,33 +95,6 @@ def get_prenotazioni_studente(
             "start_time_iso": p.start_time.replace(tzinfo=timezone.utc).isoformat()
         })
     return risultato
-
-
-def get_or_create_user(db: Session, user: UserCreate) -> User:
-    """Restituisce l'utente con questa email, creandolo se non esiste.
-
-    L'unicità dell'email impedirebbe comunque un secondo inserimento: il
-    vincolo viene trasformato in un comportamento utile invece che in un
-    errore. La usa il modulo pubblico di consulenza (consulenza.py), che non
-    chiede il login: l'utente trovato o creato non viene mai restituito al
-    chiamante. Fino alla voce 82a la usava anche la richiesta di pacchetto,
-    che da allora chiede il login e prende il cliente dal cookie.
-    """
-    existing = db.query(User).filter(User.email == user.email).first()
-    if existing:
-        return existing
-
-    db_user = User(
-        nome=user.nome,
-        email=user.email,
-        categoria=user.categoria,
-        discord_tag=user.discord_tag
-    )
-    # refresh rilegge i campi valorizzati all'inserimento (id, created_at).
-    db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
-    return db_user
 
 
 @router.get("/pacchetti-attivi")

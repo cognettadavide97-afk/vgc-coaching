@@ -33,8 +33,9 @@ router = APIRouter()
 def _verifica_assegnabile(utente: User):
     """Rifiuta con 409 un cliente a cui un pacchetto non comparirebbe mai."""
     # Voce 82a-2: si assegna solo a righe collegate a Discord. Il pacchetto si
-    # spende solo col login, e una riga senza discord_id (cliente della sola
-    # consulenza, o del vecchio modulo di richiesta) lo riceverebbe solo se un
+    # spende solo col login, e una riga senza discord_id (cliente del modulo di
+    # consulenza, tolto nella voce 86, o di quello di richiesta prima
+    # dell'82a) lo riceverebbe solo se un
     # giorno il cliente accedesse con un'email Discord identica: il coach non
     # può saperlo. Fino all'82a-2 lo tamponava un consiglio nell'email di
     # attivazione, inutile per chi aveva già fatto login. Il rifiuto chiude

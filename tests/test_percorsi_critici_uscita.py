@@ -575,9 +575,6 @@ def test_il_promemoria_discord_porta_servizio_e_note_entro_il_limite_di_discord(
     (discord_service.invia_notifica_discord,
      dict(service_type="vod_review", data_slot="15/07/2030", ora_slot="15:00", durata_ore=1),
      "Note"),
-    (discord_service.invia_richiesta_consulenza_discord,
-     dict(email_cliente="mario@example.com"),
-     "Messaggio"),
     (discord_service.invia_richiesta_pacchetto_discord,
      dict(email_cliente="mario@example.com", nome_pacchetto="Pacchetto 5"),
      "Messaggio"),
@@ -612,20 +609,17 @@ LINK_FALSO = "[Conferma la sessione](https://evil.example)"
     (discord_service.invia_promemoria_discord,
      dict(service_type="vod_review", data_slot="15/07/2030", ora_slot="15:00"),
      "note_cliente"),
-    (discord_service.invia_richiesta_consulenza_discord,
-     dict(email_cliente="mario@example.com"),
-     "messaggio"),
     (discord_service.invia_richiesta_pacchetto_discord,
      dict(email_cliente="mario@example.com", nome_pacchetto="Pacchetto 5"),
      "messaggio"),
-], ids=["prenotazione", "promemoria", "consulenza", "pacchetto"])
+], ids=["prenotazione", "promemoria", "pacchetto"])
 def test_un_link_mascherato_del_cliente_arriva_come_testo(monkeypatch, invia, argomenti, campo_testo):
     """
     Voce 49, pezzo 9.4: nel canale del coach un "[testo](url)" scritto dal
     cliente diventava un link cliccabile, dentro un messaggio che sembra del
-    sistema. La consulenza non chiede il login (il pacchetto lo chiede dalla
-    voce 82a, ma il messaggio resta testo libero di un estraneo): chiunque
-    poteva farlo. Con un backslash davanti a "[" Discord mostra il testo identico,
+    sistema. Fino alla voce 86 la consulenza non chiedeva il login, e
+    chiunque poteva farlo; prenotazione e pacchetto lo chiedono, ma note e
+    messaggio restano testo libero di un estraneo. Con un backslash davanti a "[" Discord mostra il testo identico,
     ma non cliccabile.
     """
     post = PostFinto()
@@ -648,9 +642,9 @@ def test_un_backslash_del_cliente_non_riaccende_il_link(monkeypatch):
     monkeypatch.setattr(discord_service, "requests", type("M", (), {"post": staticmethod(post)}))
     monkeypatch.setattr(discord_service, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook")
 
-    discord_service.invia_richiesta_consulenza_discord(
+    discord_service.invia_richiesta_pacchetto_discord(
         nome_cliente="Mario", email_cliente="mario@example.com", discord_tag=None,
-        messaggio="\\[x](https://evil.example)",
+        nome_pacchetto="Pacchetto 5", messaggio="\\[x](https://evil.example)",
     )
 
     campi = {c["name"]: c["value"] for c in post.chiamate[0]["json"]["embeds"][0]["fields"]}
@@ -664,8 +658,9 @@ def test_un_testo_che_si_allunga_resta_entro_il_limite_di_discord(monkeypatch):
     monkeypatch.setattr(discord_service, "requests", type("M", (), {"post": staticmethod(post)}))
     monkeypatch.setattr(discord_service, "DISCORD_WEBHOOK_URL", "https://discord.test/webhook")
 
-    discord_service.invia_richiesta_consulenza_discord(
-        nome_cliente="Mario", email_cliente="mario@example.com", discord_tag=None, messaggio="[" * 2000,
+    discord_service.invia_richiesta_pacchetto_discord(
+        nome_cliente="Mario", email_cliente="mario@example.com", discord_tag=None,
+        nome_pacchetto="Pacchetto 5", messaggio="[" * 2000,
     )
 
     campi = {c["name"]: c["value"] for c in post.chiamate[0]["json"]["embeds"][0]["fields"]}

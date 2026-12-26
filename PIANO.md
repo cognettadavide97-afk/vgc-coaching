@@ -6,15 +6,13 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
 divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo le due liste):
-- [ ] 86 — Togliere la consulenza gratuita (richiesta dell'utente, 25/12). Fatto il 26/12 (86a): il modulo è uscito dal
-  sito, senza niente al suo posto, e la privacy nomina la richiesta di pacchetto. Restano `POST /consulenze/`, le due
-  email e l'avviso Discord (86b), e il login per email (86c: ricerca solo fra le righe senza Discord, messaggio proprio
-  per il conflitto; decisioni del 26/12). Comprende la 72: `get_or_create_user`
-  (`users.py:106-120`) serve solo alla consulenza, e due richieste inviate insieme con la stessa email nuova danno un
-  500. Comprende anche il login Discord per email: quando non trova il `discord_id`, cerca per email anche fra le righe
-  già collegate a un altro account Discord e ne cambia il collegamento (`discord_auth.py:177`, `:185`); una riga nuova
-  con un'email già presa dà un 500 (`:188-191`). Senza consulenza, la ricerca per email serve solo alle righe vecchie
-  senza Discord. Trovato nell'82g, annotato il 26/12
+- [ ] 86 — Togliere la consulenza gratuita (richiesta dell'utente, 25/12). Fatto il 26/12: il modulo è uscito dal sito,
+  senza niente al suo posto, e la privacy nomina la richiesta di pacchetto (86a); il server non ha più `POST /consulenze/`,
+  le due email, l'avviso Discord né `get_or_create_user`, e con lei è chiusa la 72 (86b). Resta il login Discord per
+  email (86c): quando non trova il `discord_id`, cerca per email anche fra le righe già collegate a un altro account
+  Discord e ne cambia il collegamento (`discord_auth.py:178`, `:186`); una riga nuova con un'email già presa dà un 500
+  (`:189-192`). Decisioni del 26/12: ricerca solo fra le righe senza Discord, che ormai sono solo quelle vecchie, e
+  messaggio proprio per il conflitto. Trovato nell'82g, annotato il 26/12
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
@@ -35,10 +33,10 @@ divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo
   del pagamento", `pkg_request_sent` in `i18n.js`): non sono fra i dati raccolti (`privacy_data_p`) né fra i servizi
   esterni (`privacy_sharing_p`). Da far vedere a un avvocato insieme alla 83; non è un parere legale. Trovato
   nell'82f, annotato il 25/12 (era nella 83). Insieme alla 84: testi della privacy
-- [ ] 70 — L'avviso Discord di migrazione fallita contiene il testo grezzo dell'eccezione (`main.py:105-110`): un errore
+- [ ] 70 — L'avviso Discord di migrazione fallita contiene il testo grezzo dell'eccezione (`main.py:104-109`): un errore
   MySQL tipo "Duplicate entry" porterebbe dati di un cliente nel canale, e oltre 4096 caratteri l'avviso si perde.
   `sorveglia_job` manda solo il tipo d'errore (`scheduler.py:385`). Trovato il 15/12 nel piano del 9.4. Insieme alla 76: stessa funzione
-- [ ] 76 — `run_migrations` passa `DATABASE_URL` ad `alembic_cfg.set_main_option` (`main.py:92`), che legge `%` come
+- [ ] 76 — `run_migrations` passa `DATABASE_URL` ad `alembic_cfg.set_main_option` (`main.py:91`), che legge `%` come
   interpolazione: una password con caratteri codificati (`%21`) fa fallire ogni migrazione all'avvio con un
   `ValueError` (provato il 17/12). Le password generate da Railway oggi non ne hanno. Trovato nella prova della 74,
   annotato il 17/12
@@ -53,15 +51,15 @@ divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo
 - [ ] 84 — Retention, due dettagli. Il login non conta come attività (`retention_service.py:60-67`): chi entra nel
   sito ma per 24 mesi non prenota, non compra e non chiede pacchetti viene anonimizzato, e al login dopo il callback
   non lo ritrova (`discord_id` vuoto, email anonimizzata) e crea una riga nuova senza lo storico
-  (`discord_auth.py:164-188`); i crediti li protegge l'82f. È quello che dice la privacy, ma il cliente potrebbe non
+  (`discord_auth.py:165-189`); i crediti li protegge l'82f. È quello che dice la privacy, ma il cliente potrebbe non
   aspettarselo. La soglia è 30 × `RETENTION_MONTHS` giorni (`retention_service.py:41-44`, approssimazione voluta):
   720 giorni, circa 10 in meno dei 24 mesi promessi dalla privacy (`privacy_retention_p`). Trovato nell'82f,
   annotato il 25/12. Insieme alla 85: testi della privacy
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
-  `calendar_service.py:111-113` contro `clients.py:108-110`, `models/users.py:14-16` contro `users.py:106-119`,
+  `calendar_service.py:111-113` contro `clients.py:108-110`,
   `{used}` che riceve le sessioni residue (`app.js:644`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
-  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:39`; README.md, STATO_PROGETTO.md,
+  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:44`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test;
   README citato in `style.css:74`; `reauth_drive.py:16-18` (nessun controllo del token Drive: c'è la sonda della domenica). Insieme alla 54: pulizia
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
@@ -82,7 +80,7 @@ Da osservare (si interviene solo dopo aver guardato; la 78 conviene farla presto
 Voce 82 — Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12; mappa completa del 18/12 nel commit
 che annota questa voce, d26b5cb). Tre cose che dovrebbero essere legate sono separate: la richiesta (salvata
 dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato alla riga utente, senza
-stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:164`). Pezzi aperti:
+stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:165`). Pezzi aperti:
 82h-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
 form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con `discord_id`, anche contro le righe
 anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato in_attesa/attivata/rifiutata, sezione
@@ -132,7 +130,7 @@ condizionale (`routers/booking.py`, `cancella_prenotazione_cliente`; `routers/ad
 dove il commento "senza richieste concorrenti" non è più vero). Trovato dalla revisione dell'82e-1.
 
 Nota (26/12, solo da sapere, non da correggere): al primo accesso con Discord un'email più lunga di 100 caratteri non
-entra in `users.email` (VARCHAR 100, `discord_auth.py:188-191`) e dà un 500 sul callback (1406 su MySQL); non è
+entra in `users.email` (VARCHAR 100, `discord_auth.py:189-192`) e dà un 500 sul callback (1406 su MySQL); non è
 verificato che Discord ammetta email così lunghe. Era la voce 68: per scelta dell'utente non si corregge, e se accade si
 allunga la colonna.
 

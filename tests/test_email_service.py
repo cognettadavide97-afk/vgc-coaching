@@ -45,17 +45,20 @@ def test_note_cliente_con_html_viene_escapato_in_notifica_admin(monkeypatch):
     assert catturato["oggetto"] == "Nuova prenotazione — Mario <b>Rossi</b>"
 
 
-def test_messaggio_consulenza_con_html_viene_escapato(monkeypatch):
+def test_il_tag_discord_con_html_viene_escapato(monkeypatch):
+    # Il tag arriva da Discord, che lo fa scegliere all'utente: l'escape non
+    # dipende da quali caratteri Discord ammette. Fino alla voce 86 lo provava
+    # l'avviso della consulenza, dove il tag era scritto a mano nel modulo.
     catturato = cattura_corpo_html(monkeypatch)
 
-    email_service.invia_notifica_richiesta_consulenza_admin(
+    email_service.invia_notifica_richiesta_pacchetto_admin(
         nome_cliente="Luigi",
         email_cliente="luigi@example.com",
         discord_tag="<script>alert(1)</script>",
-        messaggio=HTML_MALEVOLO
+        nome_pacchetto="Competitive Intro",
+        messaggio=None
     )
 
-    assert HTML_MALEVOLO not in catturato["corpo"]
     assert "<script>" not in catturato["corpo"]
     assert "&lt;script&gt;" in catturato["corpo"]
 
@@ -137,11 +140,9 @@ ATTESO_SU_PIU_RIGHE = "Flutter Mane @ Booster Energy<br>\n&lt;script&gt;x&lt;/sc
 @pytest.mark.parametrize("invio", [
     lambda testo: email_service.invia_notifica_admin(
         "Mario", "mario@example.com", "01/01/2030", "15:00", 1, testo),
-    lambda testo: email_service.invia_notifica_richiesta_consulenza_admin(
-        "Mario", "mario@example.com", None, testo),
     lambda testo: email_service.invia_notifica_richiesta_pacchetto_admin(
         "Mario", "mario@example.com", None, "Competitive Intro", testo),
-], ids=["note_prenotazione", "messaggio_consulenza", "messaggio_pacchetto"])
+], ids=["note_prenotazione", "messaggio_pacchetto"])
 def test_gli_a_capo_del_cliente_arrivano_al_coach(monkeypatch, invio):
     """Voce 69: in HTML l'a-capo vale uno spazio, e un team incollato
     arrivava su una riga sola. Il solo HTML vero dev'essere il nostro <br>:
@@ -372,7 +373,6 @@ EMAIL = "mario.rossi@example.com"
 INVII_AL_CLIENTE = [
     ("invia_conferma_cliente", dict(nome_cliente="Mario", data_slot="15/07/2030", ora_slot="15:00", durata=1, prezzo=2000)),
     ("invia_promemoria_cliente", dict(nome_cliente="Mario", data_slot="15/07/2030", ora_slot="15:00", durata=1)),
-    ("invia_conferma_richiesta_consulenza", dict(nome_cliente="Mario")),
     ("invia_conferma_richiesta_pacchetto", dict(nome_cliente="Mario", nome_pacchetto="Pacchetto 5")),
     ("invia_pacchetto_attivato", dict(nome_cliente="Mario", nome_pacchetto="Pacchetto 5", sessioni_totali=2, durata_sessione_ore=2)),
     ("invia_richiesta_recensione", dict(nome_cliente="Mario", link_recensione="https://example.com/r")),

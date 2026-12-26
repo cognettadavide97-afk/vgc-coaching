@@ -31,7 +31,8 @@ logger = logging.getLogger(__name__)
 # Showdown supera i 1024 facilmente: meglio un'anteprima tagliata che
 # nessun messaggio. La coda rimanda all'email al coach, partita prima di
 # questa notifica: è l'unico posto con il testo intero delle note di
-# prenotazione e del messaggio della consulenza. Fino al pezzo 9.4 rimandava
+# prenotazione (e, fino alla voce 86, del messaggio della consulenza). Fino al
+# pezzo 9.4 rimandava
 # al pannello, che quei testi non li mostra. Il messaggio di una richiesta di
 # pacchetto, dall'82b-4, è intero anche nella sezione Richieste del pannello.
 LIMITE_CAMPO_DISCORD = 1024
@@ -42,10 +43,10 @@ def _neutralizza_link(testo: str) -> str:
     r"""Rende non cliccabile un link mascherato "[testo](url)" scritto dal cliente.
 
     Nel canale del coach un link mascherato mostra un testo e porta altrove,
-    dentro un messaggio che sembra del sistema: il modulo di consulenza non
-    chiede il login, e chiunque poteva scrivere
+    dentro un messaggio che sembra del sistema: fino alla voce 86 il modulo
+    di consulenza non chiedeva il login, e chiunque poteva scrivere
     "[Conferma la sessione](https://sito-falso)" (pezzo 9.4, voce 49). Vale
-    anche per la richiesta di pacchetto, che dalla voce 82a chiede il login:
+    anche con il login, che prenotazione e richiesta di pacchetto chiedono:
     un cliente con l'account resta un estraneo che scrive testo libero.
     Per Discord un backslash davanti a un simbolo vuol dire "mostralo così
     com'è": con "\[" il testo resta identico e il link non nasce. Un "["
@@ -159,28 +160,9 @@ def invia_promemoria_discord(
     _invia_embed(embed, "Promemoria Discord inviato", "Errore invio promemoria Discord")
 
 
-def invia_richiesta_consulenza_discord(
-    nome_cliente: str,
-    email_cliente: str,
-    discord_tag: str,
-    messaggio: str = None
-):
-    """Notifica il coach di una richiesta di call conoscitiva gratuita.
-
-    Non esiste né slot né data: l'orario viene concordato privatamente
-    dopo questo avviso.
-    """
-    embed = {
-        "title": "🎁 Richiesta call gratuita (20 min)",
-        "color": 0xF5C518,
-        "fields": [
-            {"name": "Cliente", "value": nome_cliente, "inline": True},
-            {"name": "Email", "value": email_cliente, "inline": True},
-            {"name": "Discord", "value": discord_tag or "non specificato", "inline": True},
-            {"name": "Messaggio", "value": messaggio or "nessuno", "inline": False},
-        ]
-    }
-    _invia_embed(embed, "Notifica Discord richiesta consulenza inviata", "Errore invio notifica Discord richiesta consulenza")
+# Fino alla voce 86 qui c'era l'avviso della call gratuita di 20 minuti
+# ("🎁 Richiesta call gratuita (20 min)", con nome, email, tag e messaggio):
+# il codice è nel commit che precede quello dell'86b.
 
 
 def invia_alert_sistema(titolo: str, descrizione: str):

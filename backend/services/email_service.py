@@ -132,7 +132,7 @@ def verifica_credenziali_gmail() -> bool:
 
 
 # Le funzioni che scrivono al cliente ricevono un `riferimento` obbligatorio
-# ("prenotazione 42", "cliente 7") e lo usano nei log al posto
+# ("prenotazione 42", "pacchetto 7") e lo usano nei log al posto
 # dell'indirizzo (voce 50): un cliente cancellato su richiesta non resta
 # identificabile nei log di Railway, e davanti a "non mi è arrivata l'email"
 # il log dice comunque quale invio cercare. Obbligatorio perché un invio
@@ -306,48 +306,10 @@ def invia_notifica_admin(
         logger.exception("Errore notifica admin")
 
 
-def invia_conferma_richiesta_consulenza(email_cliente: str, nome_cliente: str, riferimento: str):
-    """
-    Conferma al cliente che la sua richiesta di call gratuita (20 minuti) è
-    arrivata — vedi backend/routers/consulenza.py. A differenza di
-    invia_conferma_cliente, qui NON c'è un orario da confermare: la call
-    va accordata privatamente, quindi il messaggio resta volutamente vago
-    su data/ora.
-    """
-    corpo = f"""
-            <h2 style="color: #1a1a2e;">Request received!</h2>
-            <p>Hi <strong>{_escape(nome_cliente)}</strong>,</p>
-            <p>We've received your request for a free 20-minute call. We'll get in touch shortly to arrange a time.</p>
-    """
-    corpo_email = _template_cliente(corpo)
-
-    try:
-        _invia_via_gmail(email_cliente, "Free call request received", corpo_email)
-        logger.info("Conferma richiesta consulenza inviata (%s)", riferimento)
-    except Exception:
-        logger.exception("Errore invio conferma richiesta consulenza (%s)", riferimento)
-
-
-def invia_notifica_richiesta_consulenza_admin(
-    nome_cliente: str,
-    email_cliente: str,
-    discord_tag: str,
-    messaggio: str
-):
-    """Avvisa il coach (EMAIL_ADMIN) di una nuova richiesta di call gratuita."""
-    corpo = f"""
-            <p><strong>Cliente:</strong> {_escape(nome_cliente)}</p>
-            <p><strong>Email:</strong> {_escape(email_cliente)}</p>
-            <p><strong>Discord:</strong> {_escape(discord_tag, "non specificato")}</p>
-            <p><strong>Messaggio:</strong> {_escape_su_piu_righe(messaggio, "nessuno")}</p>
-    """
-    corpo_email = _template_admin("Nuova richiesta di call gratuita (20 min)", corpo)
-
-    try:
-        _invia_via_gmail(EMAIL_ADMIN, f"Richiesta call gratuita — {nome_cliente}", corpo_email)
-        logger.info("Notifica admin richiesta consulenza inviata")
-    except Exception:
-        logger.exception("Errore notifica admin richiesta consulenza")
+# Fino alla voce 86 qui c'erano le due email della call gratuita di 20
+# minuti: la conferma al cliente ("Free call request received", senza orario:
+# la call si accordava in privato) e l'avviso al coach con nome, email, tag e
+# messaggio. Il codice è nel commit che precede quello dell'86b.
 
 
 # Nell'email al coach e nell'embed Discord di una richiesta di pacchetto
@@ -358,8 +320,8 @@ PROSSIMO_PASSO_RICHIESTA = "Dopo il pagamento, attivala o rifiutala da 📨 Rich
 def invia_conferma_richiesta_pacchetto(email_cliente: str, nome_cliente: str, nome_pacchetto: str, riferimento: str):
     """
     Conferma al cliente che la sua richiesta di attivazione pacchetto è
-    arrivata — vedi backend/routers/pacchetti_richieste.py. Come per la
-    consulenza gratuita, nessun pagamento avviene qui: il coach ricontatta
+    arrivata — vedi backend/routers/pacchetti_richieste.py. Nessun
+    pagamento avviene qui: il coach ricontatta
     per accordare il pagamento e solo dopo attiva la richiesta dalla
     sezione Richieste del pannello (voce 82b).
     """
