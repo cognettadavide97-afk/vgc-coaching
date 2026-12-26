@@ -81,36 +81,15 @@
     <div id="discord-login-bar" class="login-bar"></div>
 
     <!--
-        Richiesta di call gratuita di 20 minuti — completamente separata dal
-        wizard di prenotazione: non passa da slot/orari, invia solo i
-        contatti (POST /consulenze/) e il coach ricontatta privatamente per
-        accordare l'orario. Il form è nascosto finché non si clicca il link.
+        Fino alla voce 86 (26/12) qui c'era la richiesta di call gratuita di
+        20 minuti: un modulo senza login, separato dal wizard, che mandava
+        nome, email, tag e messaggio a POST /consulenze/; il coach
+        ricontattava per accordare l'orario. Tolta su richiesta del coach.
+        Era l'unico modulo del sito senza login: le prenotazioni chiedono il
+        login Discord dal pezzo 8.3, le richieste di pacchetto dalla voce
+        82a. Per reintrodurla, il codice è nel commit che precede quello
+        dell'86a (git log --grep "86a").
     -->
-    <section class="consulenza-box">
-        <button type="button" class="link-btn" id="btn-mostra-consulenza" data-i18n="consulenza_link">
-            🎁 Not sure? Ask for a free consultation!
-        </button>
-        <form id="consulenza-form" style="display:none">
-            <div class="form-group">
-                <label for="consulenza-nome" data-i18n="label_name">Name *</label>
-                <input type="text" id="consulenza-nome" placeholder="Ash Ketchum" required>
-            </div>
-            <div class="form-group">
-                <label for="consulenza-email" data-i18n="label_email_required">Email *</label>
-                <input type="email" id="consulenza-email" placeholder="ash@pokemon.com" required>
-            </div>
-            <div class="form-group">
-                <label for="consulenza-discord" data-i18n="label_discord_tag">Discord Tag</label>
-                <input type="text" id="consulenza-discord" placeholder="ash_ketchum">
-            </div>
-            <div class="form-group">
-                <label for="consulenza-messaggio" data-i18n="label_message_optional">Message (optional)</label>
-                <textarea id="consulenza-messaggio" rows="2" data-i18n-placeholder="consulenza_message_placeholder" placeholder="E.g.: I'd like to know where to start..."></textarea>
-            </div>
-            <button type="button" class="btn-primary" id="btn-invia-consulenza" data-i18n="consulenza_submit">Request the free call</button>
-            <p id="consulenza-esito" class="subtitle"></p>
-        </form>
-    </section>
 
     <!--
         La barra che mostra "a che punto sei" nel flusso di prenotazione a

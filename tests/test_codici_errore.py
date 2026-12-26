@@ -86,14 +86,18 @@ def test_la_richiesta_di_pacchetto_dice_che_il_pacchetto_non_e_attivo():
     # Voce 80: il 18/12 un cliente, letto "Ti contatteremo a breve", ha
     # prenotato come sessione singola quella che credeva la prima del suo
     # pacchetto. Il pacchetto lo attiva il coach dopo il pagamento: il
-    # messaggio deve dirlo, e dire che prima si paga il prezzo pieno. La call
-    # gratuita resta sul messaggio generico request_sent.
+    # messaggio deve dirlo, e dire che prima si paga il prezzo pieno. Il
+    # messaggio generico request_sent era della call gratuita, tolta nella
+    # voce 86: sul pacchetto non deve tornare. Se un giorno torna la
+    # consulenza con il suo messaggio, queste due asserzioni si aggiornano,
+    # insieme alla privacy (tests/test_privacy.py).
     script = (RADICE / "frontend" / "js" / "app.js").read_text(encoding="utf-8")
     assert script.count("t('pkg_request_sent')") == 1
-    assert script.count("t('request_sent')") == 1
+    assert script.count("t('request_sent')") == 0
 
     attesi = {"en": ("not active yet", "regular price"), "it": ("non è ancora attivo", "prezzo pieno")}
     for lingua, dizionario in _dizionari_i18n().items():
+        assert not re.search(r"^\s*request_sent:", dizionario, re.MULTILINE), lingua
         riga = re.search(r"pkg_request_sent: (.*)", dizionario)
         assert riga, lingua
         for frammento in attesi[lingua]:

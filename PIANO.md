@@ -6,8 +6,10 @@ riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello st
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
 divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo le due liste):
-- [ ] 86 — Togliere la consulenza gratuita (richiesta dell'utente, 25/12): il modulo del sito, `POST /consulenze/`, le
-  due email e l'avviso Discord, i testi in `i18n.js` e nella privacy. Comprende la 72: `get_or_create_user`
+- [ ] 86 — Togliere la consulenza gratuita (richiesta dell'utente, 25/12). Fatto il 26/12 (86a): il modulo è uscito dal
+  sito, senza niente al suo posto, e la privacy nomina la richiesta di pacchetto. Restano `POST /consulenze/`, le due
+  email e l'avviso Discord (86b), e il login per email (86c: ricerca solo fra le righe senza Discord, messaggio proprio
+  per il conflitto; decisioni del 26/12). Comprende la 72: `get_or_create_user`
   (`users.py:106-120`) serve solo alla consulenza, e due richieste inviate insieme con la stessa email nuova danno un
   500. Comprende anche il login Discord per email: quando non trova il `discord_id`, cerca per email anche fra le righe
   già collegate a un altro account Discord e ne cambia il collegamento (`discord_auth.py:177`, `:185`); una riga nuova
@@ -40,9 +42,6 @@ divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo
   interpolazione: una password con caratteri codificati (`%21`) fa fallire ogni migrazione all'avvio con un
   `ValueError` (provato il 17/12). Le password generate da Railway oggi non ne hanno. Trovato nella prova della 74,
   annotato il 17/12
-- [ ] 68 — Login Discord: l'email di Discord entra in `users.email` (VARCHAR 100) senza controllo di lunghezza
-  (`discord_auth.py:188-191`). Un account nuovo con email oltre 100 caratteri darebbe 1406, cioè un 500 sul callback.
-  Non verificato che Discord ammetta email così lunghe. Trovato il 15/12 nel piano del 9.3. Insieme alla 75: stesso difetto, lunghezza contro colonna
 - [ ] 75 — Testi del pannello senza limite di lunghezza nello schema, più lunghi di quanto MySQL accetti: un
   salvataggio troppo lungo dà 1406, cioè un 500, invece di un 422 con il campo. `BookingNoteUpdate.note`
   (`schemas/booking.py:125`) e `ClientNoteCreate.nota` (`schemas/client_note.py:11`) contro colonne TEXT (65.535
@@ -131,6 +130,11 @@ ritrova una sessione in più, se il pacchetto ha almeno un'altra sessione usata 
 `sessioni_usate > 0` ferma il secondo -1). Entrambe leggono "confermata" con una SELECT normale, e il cambio di stato non è
 condizionale (`routers/booking.py`, `cancella_prenotazione_cliente`; `routers/admin/bookings.py`, `aggiorna_stato`,
 dove il commento "senza richieste concorrenti" non è più vero). Trovato dalla revisione dell'82e-1.
+
+Nota (26/12, solo da sapere, non da correggere): al primo accesso con Discord un'email più lunga di 100 caratteri non
+entra in `users.email` (VARCHAR 100, `discord_auth.py:188-191`) e dà un 500 sul callback (1406 su MySQL); non è
+verificato che Discord ammetta email così lunghe. Era la voce 68: per scelta dell'utente non si corregge, e se accade si
+allunga la colonna.
 
 Decaduti il 2026-11-09 (motivi nel commit e nell'analisi 2026-11, §4): 10 13 15 16 17 19 28 34 42 43 45; il 37 in bd6d6f0.
 Accorpati: 72→86 (26/12) · 23→22 (risolta nel 5.2) · 27→29 (superata nel 4.6a, 0cef733) · 30→33 (risolta nel 5.3) · 32→29 · 41→40.

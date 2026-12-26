@@ -744,27 +744,9 @@ main {
     line-height: 1.6; /* spaziatura verticale tra le righe di testo, per una lettura più ariosa */
 }
 
-/* CONSULENZA GRATUITA (form di richiesta, indipendente dal wizard) */
-.consulenza-box {
-    max-width: 640px;
-    margin: 0 auto;
-    padding: 0 1rem;
-    text-align: center;
-}
-
-.consulenza-box .link-btn {
-    margin: 1rem 0;
-    font-size: 0.9rem;
-}
-
-.consulenza-box form {
-    background: white;
-    border-radius: 12px;
-    padding: 1.5rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
-    text-align: left;
-}
+/* Fino alla voce 86 qui stavano le regole della consulenza gratuita
+   (.consulenza-box): riquadro centrato largo 640px sotto la barra di login,
+   con il form in una scheda bianca come .pacchetto-request-form. */
 
 /* PACCHETTO ATTIVO (checkbox nel riepilogo prenotazione) */
 .pacchetto-box {
@@ -893,8 +875,8 @@ main {
     background: var(--color-gold-dark);
 }
 
-/* Form di richiesta pacchetto, condiviso dai tre bottoni sopra — stesso
-   trattamento visivo di .consulenza-box form. */
+/* Form di richiesta pacchetto, condiviso dai tre bottoni sopra: una scheda
+   bianca staccata dalle card. */
 .pacchetto-request-form {
     background: white;
     border-radius: 12px;
@@ -1176,7 +1158,7 @@ main {
         right: 0.75rem;
     }
 
-    main, .pacchetti-section, .consulenza-box, .about-section {
+    main, .pacchetti-section, .about-section {
         padding: 0 0.75rem;
     }
 

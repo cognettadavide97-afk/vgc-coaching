@@ -1,6 +1,6 @@
 // Script della pagina pubblica: wizard di prenotazione in tre step, login
-// via Discord (necessario per prenotare, decisione P3), richiesta di
-// consulenza e di pacchetti.
+// via Discord (necessario per prenotare, decisione P3) e richiesta di
+// pacchetti. Fino alla voce 86 anche la richiesta di consulenza gratuita.
 // JavaScript senza framework né build step.
 //
 // Le funzioni t() e tf() vengono da i18n.js, caricato prima di questo
@@ -780,62 +780,14 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     }
 });
 
-// ─── CONSULENZA GRATUITA (20 minuti) ──────────────────────────
-// Indipendente dal wizard: non tocca orari né prenotazioni, invia solo i
-// contatti al coach.
-document.getElementById('btn-mostra-consulenza').addEventListener('click', () => {
-    const form = document.getElementById('consulenza-form');
-    form.style.display = form.style.display === 'none' ? 'block' : 'none';
-});
-
-document.getElementById('btn-invia-consulenza').addEventListener('click', async () => {
-    const btn = document.getElementById('btn-invia-consulenza');
-    const esito = document.getElementById('consulenza-esito');
-    const nome = document.getElementById('consulenza-nome').value.trim();
-    const email = document.getElementById('consulenza-email').value.trim();
-
-    if (!nome || !email) {
-        alert(t('name_email_required'));
-        return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = t('sending');
-
-    try {
-        const res = await fetch('/consulenze/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                nome,
-                email,
-                discord_tag: document.getElementById('consulenza-discord').value.trim(),
-                messaggio: document.getElementById('consulenza-messaggio').value.trim()
-            })
-        });
-
-        if (!res.ok) {
-            // Un'email scritta male (422) o troppe richieste (429) hanno il
-            // loro messaggio: "Riprova" non basterebbe a risolverle.
-            esito.textContent = (await leggiErrore(res)).messaggio;
-            return;
-        }
-
-        esito.textContent = t('request_sent');
-        document.getElementById('consulenza-form').querySelectorAll('input, textarea').forEach(el => el.value = '');
-    } catch (error) {
-        esito.textContent = t('generic_error');
-    } finally {
-        btn.disabled = false;
-        btn.textContent = t('consulenza_submit');
-    }
-});
-
 // ─── SELEZIONE PACCHETTO ───────────────────────────────────────
 // I pulsanti delle card aprono un unico form condiviso, ricordando quale
-// pacchetto è stato scelto. Come la consulenza, non attiva nulla: invia
-// una richiesta che il coach evade dopo il pagamento. A differenza della
-// consulenza serve il login (voce 82a).
+// pacchetto è stato scelto. Non attiva nulla: invia una richiesta che il
+// coach evade dopo il pagamento. Serve il login (voce 82a). Fino alla voce
+// 86 c'era qui sopra anche la consulenza gratuita, l'unico modulo senza
+// login: se un giorno torna, va registrata con un controllo sull'elemento,
+// perché un getElementById nullo a questo livello ferma tutto lo script
+// che segue (pacchetti, lingua, avvio).
 document.querySelectorAll('.pacchetto-select-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         state.pacchettoRichiestaTipo = btn.dataset.tipo;
@@ -901,9 +853,10 @@ document.getElementById('btn-invia-pacchetto').addEventListener('click', async (
             return;
         }
 
-        // Non il request_sent della call gratuita: il pacchetto lo attiva il
-        // coach dopo il pagamento, e il cliente deve saperlo prima di
-        // prenotare (voce 80).
+        // Non un generico "ti contatteremo a breve" (era il request_sent della
+        // call gratuita, tolta nella voce 86): il pacchetto lo attiva il coach
+        // dopo il pagamento, e il cliente deve saperlo prima di prenotare
+        // (voce 80).
         esito.textContent = t('pkg_request_sent');
         document.getElementById('pacchetto-form').querySelectorAll('input, textarea').forEach(el => el.value = '');
     } catch (error) {
