@@ -62,6 +62,7 @@ function gestisciAzioneCliente(e) {
     const cliente = clientiPerId[id];
     if (!cliente) return;
     if (btn.dataset.azione === 'note') apriNoteCliente(id, cliente.nome);
+    else if (btn.dataset.azione === 'email') correggiEmailCliente(cliente);
     else if (btn.dataset.azione === 'pacchetto') apriAssegnaPacchetto(id, cliente.nome);
     else if (btn.dataset.azione === 'elimina') eliminaCliente(id, cliente.nome);
 }
@@ -940,6 +941,10 @@ async function caricaClienti(pagina = 1) {
                                     📋 Note (${c.note_totali})
                                 </button>
                                 <button class="action-btn action-note"
+                                    data-azione="email" data-id="${c.id}">
+                                    ✉️ Email
+                                </button>
+                                <button class="action-btn action-note"
                                     data-azione="pacchetto" data-id="${c.id}">
                                     🎁 Pacchetto
                                 </button>
@@ -978,6 +983,39 @@ async function eliminaCliente(userId, nomeCliente) {
     } catch (errore) {
         alert(errore.message);
     }
+}
+
+// ─── CORREZIONE DELL'EMAIL (voce 82g) ─────────────────────────
+// Per un cliente le cui email rimbalzano (caso del 18/12, 550 casella
+// chiusa): il rifiuto arriva nella casella del coach, che chiede al cliente
+// l'indirizzo giusto e lo scrive qui. Il bottone c'è per tutti, come 🎁
+// Pacchetto: a decidere è il server (PATCH /admin/clienti/{id}/email, voce
+// 82g-1), che rifiuta chi non è collegato a Discord, gli anonimizzati e un
+// indirizzo già di un altro cliente, e il rifiuto arriva come avviso.
+// prompt è sufficiente per un solo campo, come la nota della prenotazione.
+// La conferma rimette sotto gli occhi vecchio e nuovo indirizzo: un errore
+// di battitura qui manderebbe ogni email del cliente alla casella sbagliata,
+// e il vecchio indirizzo non resta salvato da nessuna parte. prompt e
+// confirm mostrano testo semplice, non HTML: nome ed email non passano da
+// escapeHtml. Nessuna email al cliente (decisione 3 = A): lo avvisa il
+// coach su Discord.
+async function correggiEmailCliente(cliente) {
+    const nuova = prompt(`Nuova email di ${cliente.nome}:`, cliente.email);
+    if (nuova === null) return;
+    if (!confirm(`Cambiare l'email di ${cliente.nome}?\n\nda: ${cliente.email}\na: ${nuova}\n\nDa ora conferme e promemoria andranno al nuovo indirizzo. Il cliente non riceve avvisi.`)) return;
+
+    try {
+        const res = await chiamaApi(`/admin/clienti/${cliente.id}/email`, {
+            method: 'PATCH',
+            body: JSON.stringify({ email: nuova })
+        });
+        alert((await res.json()).message);
+    } catch (errore) {
+        alert(errore.message);
+    }
+    // Riuscita o no, si ricarica: un rifiuto (409) di solito vuol dire che
+    // la lista a schermo era vecchia, come in aggiornaStato.
+    caricaClienti(paginaCorrente.clienti);
 }
 
 // ─── NOTE TECNICHE CLIENTE (mini-CRM) ─────────────────────────

@@ -5,10 +5,7 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
-divisa nei suoi pezzi aperti, 82g-82m: contesto e pezzi fatti della 82 dopo le due liste):
-- [ ] 82g — Difetto alto (voce 82): email del cliente non correggibile (caso 550 del 18/12). Dal 26/12 la corregge il
-  server, solo per i clienti collegati a Discord (82g-1, `PATCH /admin/clienti/{id}/email`); manca il bottone nel
-  pannello (82g-2)
+divisa nei suoi pezzi aperti, oggi 82h-82m: contesto e pezzi fatti della 82 dopo le due liste):
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
@@ -83,7 +80,7 @@ Voce 82 — Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12
 che annota questa voce, d26b5cb). Tre cose che dovrebbero essere legate sono separate: la richiesta (salvata
 dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato alla riga utente, senza
 stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:164`). Pezzi aperti:
-82g-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
+82h-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
 form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con `discord_id`, anche contro le righe
 anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato in_attesa/attivata/rifiutata, sezione
 Richieste con Attiva e Rifiuta (motivo facoltativo, nessuna email al cliente), protezione dal doppio clic con UPDATE
@@ -106,7 +103,11 @@ e pacchetto invariati, promemoria che riparte, email "Session rescheduled" al cl
 avviso Discord se non riesce (98e6ed9, ce0d72f, 90d91bf, 79d). Fatto il 24/12: 82f, la retention non anonimizza mai
 chi ha sessioni da usare in un pacchetto non annullato, senza limite di tempo: un cliente sparito lo chiude il coach
 con ✗ Annulla, e dalla notte dopo valgono i 24 mesi (decisioni C e A del 23-24/12); informativa privacy aggiornata; la
-finestra dell'Annulla lo dice, con "fai prima il rimborso" (16d02b7, 82f-2). Poi, solo se e quando si vorrà: una
+finestra dell'Annulla lo dice, con "fai prima il rimborso" (16d02b7, 82f-2). Fatto il 26/12: 82g, correzione
+dell'email di un cliente dal pannello (Clienti → ✉️ Email), su sua richiesta, dopo un rimbalzo: solo per i clienti
+collegati a Discord, perché per gli altri l'email decide a chi va la riga al primo accesso; mai per gli anonimizzati;
+409 se l'indirizzo è già di un altro cliente; nessuna email al cliente, e la frase del sito accanto all'email resta
+com'è (decisioni A, A, A, A del 25-26/12; 80ce358, 82g-2). Poi, solo se e quando si vorrà: una
 scadenza commerciale dei pacchetti nuovi, dichiarata prima del pagamento e mai imposta a quelli già venduti, da far
 vedere prima a un avvocato (una decadenza è presunta vessatoria, Codice del Consumo art. 33 c.2 lett. t; quadro nel
 commit dell'82f-1)
