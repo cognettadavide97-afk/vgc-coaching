@@ -47,7 +47,7 @@ divisa nei suoi pezzi aperti, oggi 82j-82m: contesto e pezzi fatti della 82 dopo
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
   `calendar_service.py:111-113` contro `clients.py:108-110`,
   `{used}` che riceve le sessioni residue (`app.js:644`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
-  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:24` e `test_percorsi_critici_ingresso.py:45`; README.md, STATO_PROGETTO.md,
+  `ORE_INIZIO_VALIDE_2H` in `test_booking.py:27` e `test_percorsi_critici_ingresso.py:45`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test;
   README citato in `style.css:74`; `reauth_drive.py:16-18` (nessun controllo del token Drive: c'è la sonda della domenica). Insieme alla 54: pulizia
 - [ ] 54 — File inutili nel codice: Werkzeug in requirements.txt, alembic/README, regola obsoleta in .gitignore
