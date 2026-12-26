@@ -9,6 +9,14 @@
 #    ":memory:" da solo creerebbe un database diverso per ogni connessione;
 #    StaticPool costringe SQLAlchemy a riusare sempre la STESSA connessione,
 #    così tutte le richieste della sessione di test vedono lo stesso database.
+#    Il prezzo è ciò che la suite NON vede. Con una sola connessione non
+#    esistono due richieste che si contendono una riga: lock, deadlock (1213),
+#    gap lock e la fotografia di REPEATABLE READ sono solo di MySQL, e così
+#    la sua collation, che ignora maiuscole e accenti. Il listener più sotto
+#    allinea soltanto le chiavi esterne. Le funzioni dove questo conta
+#    (CLAUDE.md, Punti delicati) si provano sul MySQL locale. Anche lo schema
+#    viene da create_all (db_pulito), non dalle migrazioni Alembic: una
+#    migrazione sbagliata la suite non la vede.
 #
 # 2. Integrazioni esterne irraggiungibili: i test non devono MAI mandare email
 #    vere, messaggi Discord veri o creare eventi sul calendario Google vero,
@@ -178,10 +186,11 @@ def integrazioni_esterne_finte(monkeypatch):
     monkeypatch.setattr(booking_router, "invia_notifica_admin", lambda **kwargs: None)
     monkeypatch.setattr(booking_router, "invia_notifica_discord", lambda **kwargs: None)
 
-    # Stessa cosa per consulenza.py e pacchetti_richieste.py: chiamano email
-    # e Discord VERI tanto quanto booking.py, ma finora nessun test li
-    # copriva — un test che li chiamasse senza queste righe manderebbe
-    # davvero email/messaggi Discord con le credenziali reali del .env.
+    # Stessa cosa per consulenza.py e pacchetti_richieste.py, che chiamano
+    # email e Discord come booking.py. Come le altre finte servono ai log, non
+    # alla sicurezza: le credenziali sono già svuotate e la rete è chiusa (in
+    # cima al file). Per lo stesso motivo una suite verde non dice nulla su
+    # queste integrazioni.
     monkeypatch.setattr(consulenza_router, "invia_conferma_richiesta_consulenza", lambda **kwargs: None)
     monkeypatch.setattr(consulenza_router, "invia_notifica_richiesta_consulenza_admin", lambda **kwargs: None)
     monkeypatch.setattr(consulenza_router, "invia_richiesta_consulenza_discord", lambda **kwargs: None)

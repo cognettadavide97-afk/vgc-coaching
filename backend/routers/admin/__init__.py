@@ -5,8 +5,9 @@ disponibilità, pacchetti, recensioni) invece di essere un unico modulo da
 oltre mille righe. Questo file definisce l'autenticazione condivisa e
 l'endpoint di login, poi assembla i sotto-router in un router unico.
 
-`get_admin` è importato anche da moduli esterni al pacchetto: resta
-esposto qui, e spostarlo altrove romperebbe quegli import.
+`get_admin` lo importano i sei sotto-router: per questo il loro import
+sta in fondo al file (vedi il commento lì). Fino al 15/12 lo importavano
+anche moduli esterni al pacchetto; oggi nessuno.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status

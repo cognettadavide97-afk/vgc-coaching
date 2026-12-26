@@ -433,7 +433,7 @@ def sposta_prenotazione(
     if not in_vendita:
         raise HTTPException(status_code=409, detail="L'orario non è più disponibile: ricarica gli orari.")
 
-    # Tre scritture, in quest'ordine (CLAUDE.md, NON TOCCARE). Prima le ore
+    # Tre scritture, in quest'ordine (CLAUDE.md, Punti delicati). Prima le ore
     # vecchie, poi la prenotazione, poi le ore nuove: lo stesso ordine delle
     # cancellazioni (libera_slot_prenotazione toglie le ore, poi si scrive la
     # prenotazione). Due operazioni che prendono gli stessi lock in ordine

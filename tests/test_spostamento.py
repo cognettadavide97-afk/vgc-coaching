@@ -593,7 +593,7 @@ def test_l_ordine_delle_scritture_e_quello_delle_cancellazioni(db, client):
     """Su SQLite ogni ordine che toglie le ore vecchie prima di scrivere le nuove
     funziona: il rischio (deadlock 1213, gap lock) esiste solo su MySQL, ed è
     provato lì. Questo test ferma chi cambia l'ordine senza saperlo (CLAUDE.md,
-    NON TOCCARE): prima le ore vecchie per chiave primaria, poi la prenotazione,
+    Punti delicati): prima le ore vecchie per chiave primaria, poi la prenotazione,
     poi le ore nuove."""
     _regola_martedi_18_22(db)
     sessione = _prenotazione(db, 18)
@@ -725,7 +725,7 @@ def test_l_id_dell_evento_si_rilegge_dopo_il_salvataggio(db, client, esterni):
 
 
 def test_email_e_google_partono_dopo_il_salvataggio(db, client, esterni):
-    """CLAUDE.md, NON TOCCARE: dentro la transazione l'attesa di Gmail e di
+    """CLAUDE.md, Punti delicati: dentro la transazione l'attesa di Gmail e di
     Google terrebbe i lock su ore e prenotazione (voci 11-12, come in
     create_booking), e una rilettura dell'id evento prima del commit vedrebbe
     su MySQL la fotografia della prima lettura."""

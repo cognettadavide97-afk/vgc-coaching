@@ -510,7 +510,7 @@ def test_lo_scheduler_registra_i_cinque_job(monkeypatch):
 def test_la_retention_resta_giornaliera_alle_tre_e_un_minuto(monkeypatch):
     """Solo credenziali e backup sono settimanali. L'orario resta quello di
     sempre anche senza il job delle 03:00 che la precedeva: spostarlo
-    cambierebbe l'ora reale del job (CLAUDE.md, NON TOCCARE)."""
+    cambierebbe l'ora reale del job (CLAUDE.md, Punti delicati)."""
     _, trigger, opzioni = leggi_job_registrati(monkeypatch)["controlla_retention_clienti"]
 
     assert trigger == "cron"

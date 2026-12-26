@@ -16,7 +16,7 @@ def libera_slot_prenotazione(prenotazione: Booking, db: Session):
     """Elimina l'evento su Google Calendar e rende di nuovo libere le ore.
 
     Il nome viene da quando liberava gli slot (fino al pezzo 4.6b): resta per
-    non toccare i chiamanti, fra cui due file della lista NON TOCCARE di
+    non toccare i chiamanti, fra cui due file dei Punti delicati di
     CLAUDE.md. Non esegue il commit: lo fa il chiamante, insieme al cambio di
     stato della prenotazione, così le due modifiche restano nella stessa
     transazione.

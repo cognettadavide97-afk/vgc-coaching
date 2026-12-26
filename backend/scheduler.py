@@ -417,6 +417,9 @@ def avvia_scheduler():
     # processo gira in UTC, quindi le 03:00 corrispondono alle 04:00 o alle
     # 05:00 italiane a seconda dell'ora legale. Nessun impatto pratico —
     # restano ore a basso traffico — ma va tenuto presente leggendo i log.
+    # Non aggiungere una timezone: sposterebbe l'ora reale di tutti i job
+    # notturni, compresi la sonda delle 03:30 e il backup delle 04:00 della
+    # domenica, che la regola dei push in CLAUDE.md dà in UTC.
     # Settimanale e non giornaliero: con la schermata di consenso "In
     # production" la scadenza periodica non esiste più, e restano solo
     # revoca e cambio account — eventi rari e quasi sempre volontari. Un
