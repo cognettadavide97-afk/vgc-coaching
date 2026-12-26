@@ -8,18 +8,12 @@ from backend.services.timezone_service import formatta_data_ora_rome
 
 # I tipi accettati sono le chiavi del catalogo, lette una volta all'import:
 # un tipo fuori catalogo riceve un 422 invece di un KeyError, cioè un 500.
-# Lo usa anche la richiesta dal sito (schemas/pacchetto_richiesta.py).
+# Lo usa la richiesta dal sito (schemas/pacchetto_richiesta.py), che porta
+# solo il tipo: prezzo e numero di sessioni li prende dal catalogo il server
+# all'Attiva, così un client non può alterare le condizioni del pacchetto.
+# Fino alla voce 82h lo usava anche PackageCreate, il corpo del bottone
+# «Pacchetto» del pannello.
 TipoPacchetto = Literal[tuple(CATALOGO_PACCHETTI)]
-
-
-class PackageCreate(BaseModel):
-    """Dati accettati per assegnare un pacchetto a un cliente.
-
-    Non include prezzo né numero di sessioni: sono presi dal catalogo lato
-    server, così un client non può alterare le condizioni del pacchetto.
-    """
-    user_id: int
-    tipo: TipoPacchetto
 
 
 class PackageResponse(BaseModel):

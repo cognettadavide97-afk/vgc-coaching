@@ -14,9 +14,10 @@ arrotondamento dei decimali binari (in Python 0.1 + 0.2 = 0.30000000000000004).
 # esistono i pacchetti.
 TABELLA_PREZZI = {1: 2000, 2: 4000}
 
-# Valori fissi e non modificabili da una richiesta: chi assegna un pacchetto
-# sceglie soltanto la chiave, tutto il resto viene letto da qui. Le chiavi
-# sono anche gli unici tipi accettati (TipoPacchetto in schemas/package.py).
+# Valori fissi e non modificabili da una richiesta: chi chiede un pacchetto
+# dal sito ne sceglie soltanto la chiave, e all'Attiva tutto il resto viene
+# letto da qui. Le chiavi sono anche gli unici tipi accettati (TipoPacchetto
+# in schemas/package.py).
 # `prezzo_pieno_cents` è il prezzo barrato mostrato dal sito accanto a quello
 # scontato: il server non lo usa per nessun calcolo.
 CATALOGO_PACCHETTI = {

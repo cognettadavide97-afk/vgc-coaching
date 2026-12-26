@@ -15,10 +15,10 @@ import backend.routers.pacchetti_richieste as pacchetti_richieste
 import backend.routers.users as users_router
 import backend.services.discord_service as discord_service
 import backend.services.listino_service as listino
+from backend.models.package_request import PackageRequest
 from backend.models.users import User
 from backend.schemas.booking import ServiceType
 from backend.schemas.pacchetto_richiesta import PacchettoRichiestaCreate
-from backend.schemas.package import PackageCreate
 from conftest import admin_headers, apri_ore
 from test_booking import INIZIO, crea_utente, prenota
 
@@ -52,12 +52,14 @@ def test_pacchetto_assegnato_segue_il_listino(client, db, monkeypatch):
     monkeypatch.setitem(listino.CATALOGO_PACCHETTI["intro"], "prezzo_cents", 7500)
     monkeypatch.setitem(listino.CATALOGO_PACCHETTI["intro"], "sessioni_totali", 3)
     utente = crea_utente(client)
-    # Dalla voce 82a-2 si assegna solo a righe collegate a Discord.
+    # Dalla voce 82a-2 si assegna solo a righe collegate a Discord, e dalla
+    # 82h solo attivando una richiesta.
     db.query(User).filter(User.id == utente["id"]).update({"discord_id": "discord-listino"})
+    richiesta = PackageRequest(user_id=utente["id"], tipo="intro")
+    db.add(richiesta)
     db.commit()
 
-    res = client.post("/admin/pacchetti", headers=admin_headers(),
-                      json={"user_id": utente["id"], "tipo": "intro"})
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
 
     assert res.status_code == 200, res.text
     assert res.json()["prezzo_cents"] == 7500
@@ -79,10 +81,9 @@ def test_servizi_e_pacchetti_accettati_sono_quelli_del_listino():
     # Guardia: verde anche sul codice di prima del 5.1, dove gli elenchi
     # erano scritti a mano ma coincidevano. Dal 5.1 si ricavano dalle chiavi
     # del listino all'import, e un servizio o un pacchetto aggiunto lì
-    # diventa prenotabile o assegnabile senza toccare gli schemi.
+    # diventa prenotabile o richiedibile senza toccare gli schemi.
     assert get_args(ServiceType) == tuple(listino.SERVICE_LABELS)
-    for schema in (PackageCreate, PacchettoRichiestaCreate):
-        assert get_args(schema.model_fields["tipo"].annotation) == tuple(listino.CATALOGO_PACCHETTI), schema.__name__
+    assert get_args(PacchettoRichiestaCreate.model_fields["tipo"].annotation) == tuple(listino.CATALOGO_PACCHETTI)
 
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"

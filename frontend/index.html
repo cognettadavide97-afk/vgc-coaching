@@ -345,11 +345,12 @@
         che apre un mini-form di richiesta (messaggio facoltativo,
         POST /pacchetti-richieste/): il progetto non gestisce pagamenti
         in-app, quindi questo NON attiva davvero il pacchetto — manda solo
-        la richiesta al coach, che lo assegna per davvero da
-        /admin/pacchetti dopo aver ricevuto il pagamento concordato
-        privatamente. Dalla voce 82a serve il login Discord: nome, email e
-        tag non si scrivono più a mano, vengono dall'account. Vedi il
-        gestore di .pacchetto-select-btn in app.js.
+        la richiesta al coach, che la attiva dalla sezione Richieste del
+        pannello dopo aver ricevuto il pagamento concordato privatamente:
+        dalla voce 82h è l'unica strada per avere un pacchetto. Dalla voce
+        82a serve il login Discord: nome, email e tag non si scrivono più a
+        mano, vengono dall'account. Vedi il gestore di .pacchetto-select-btn
+        in app.js.
 
         Nome, dettagli e prezzi delle card li scrive app.js leggendo
         GET /listino/ (pezzo 5.2); qui restano solo le descrizioni, che sono
@@ -358,7 +359,7 @@
     -->
     <section class="pacchetti-section">
         <h2 data-i18n="packages_title">Packages</h2>
-        <p class="subtitle" data-i18n="packages_subtitle">More sessions, discounted price — select one below or message me on Discord</p>
+        <p class="subtitle" data-i18n="packages_subtitle">More sessions, discounted price — select one below to request it; for questions, message me on Discord</p>
         <div class="pacchetti-grid">
             <div class="pacchetto-card">
                 <span class="pacchetto-tag">INTRO</span>

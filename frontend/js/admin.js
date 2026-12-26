@@ -63,7 +63,6 @@ function gestisciAzioneCliente(e) {
     if (!cliente) return;
     if (btn.dataset.azione === 'note') apriNoteCliente(id, cliente.nome);
     else if (btn.dataset.azione === 'email') correggiEmailCliente(cliente);
-    else if (btn.dataset.azione === 'pacchetto') apriAssegnaPacchetto(id, cliente.nome);
     else if (btn.dataset.azione === 'elimina') eliminaCliente(id, cliente.nome);
 }
 
@@ -944,10 +943,6 @@ async function caricaClienti(pagina = 1) {
                                     data-azione="email" data-id="${c.id}">
                                     ✉️ Email
                                 </button>
-                                <button class="action-btn action-note"
-                                    data-azione="pacchetto" data-id="${c.id}">
-                                    🎁 Pacchetto
-                                </button>
                                 <button class="action-btn action-delete"
                                     data-azione="elimina" data-id="${c.id}">
                                     🗑️ Elimina
@@ -989,10 +984,10 @@ async function eliminaCliente(userId, nomeCliente) {
 // ─── CORREZIONE DELL'EMAIL (voce 82g) ─────────────────────────
 // Per un cliente le cui email rimbalzano (caso del 18/12, 550 casella
 // chiusa): il rifiuto arriva nella casella del coach, che chiede al cliente
-// l'indirizzo giusto e lo scrive qui. Il bottone c'è per tutti, come 🎁
-// Pacchetto: a decidere è il server (PATCH /admin/clienti/{id}/email, voce
-// 82g-1), che rifiuta chi non è collegato a Discord, gli anonimizzati e un
-// indirizzo già di un altro cliente, e il rifiuto arriva come avviso.
+// l'indirizzo giusto e lo scrive qui. Il bottone c'è per tutti: a decidere
+// è il server (PATCH /admin/clienti/{id}/email, voce 82g-1), che rifiuta
+// chi non è collegato a Discord, gli anonimizzati e un indirizzo già di un
+// altro cliente, e il rifiuto arriva come avviso.
 // prompt è sufficiente per un solo campo, come la nota della prenotazione.
 // La conferma rimette sotto gli occhi vecchio e nuovo indirizzo: un errore
 // di battitura qui manderebbe ogni email del cliente alla casella sbagliata,
@@ -1096,76 +1091,13 @@ function chiudiNoteCliente() {
 }
 
 // ─── PACCHETTI ───────────────────────────────────────────────
-// Stesso pattern del modale note tecniche sopra (apriNoteCliente):
-// un overlay creato una sola volta con document.createElement e poi
-// riusato, riempito ogni volta con contenuto fresco.
-async function apriAssegnaPacchetto(userId, nomeCliente) {
-    // Senza listino non si vede cosa si assegna: un secondo tentativo, poi
-    // ci si ferma. Un pacchetto assegnato per errore va corretto a mano.
-    if (!listino) await caricaListino();
-    if (!listino) {
-        alert('Listino non caricato: ricarica la pagina.');
-        return;
-    }
-
-    let overlay = document.getElementById('pacchetto-modal-overlay');
-    if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.id = 'pacchetto-modal-overlay';
-        overlay.className = 'modal-overlay';
-        document.body.appendChild(overlay);
-    }
-
-    overlay.innerHTML = `
-        <div class="modal-card">
-            <h3>🎁 Assegna pacchetto — ${escapeHtml(nomeCliente)}</h3>
-            <p style="font-size: 0.85rem; color: #888;">
-                Assegna SOLO dopo aver ricevuto il pagamento (concordato privatamente). Sessioni, durata e prezzo sono fissi dal catalogo, non modificabili qui.
-            </p>
-            ${Object.entries(listino.pacchetti).map(([chiave, p]) => `
-                <button class="action-btn action-note pacchetto-scelta" style="width:100%; margin-bottom:0.5rem; text-align:left;"
-                    data-tipo="${escapeHtml(chiave)}">
-                    ${escapeHtml(p.nome)} — ${p.sessioni_totali} sessioni — €${(p.prezzo_cents / 100).toFixed(2)}
-                </button>
-            `).join('')}
-            <div class="modal-actions">
-                <button class="btn-secondary" onclick="chiudiAssegnaPacchetto()">Chiudi</button>
-            </div>
-        </div>
-    `;
-    // I bottoni del catalogo portano solo data-tipo (una chiave del listino
-    // del server, intro/team/tour: fidata, non un dato del pubblico, e
-    // comunque passata da escapeHtml); userId e nomeCliente restano in questa
-    // funzione e arrivano ad assegnaPacchetto via JavaScript, senza mai
-    // passare per un attributo HTML — così anche qui nessun dato del
-    // cliente finisce dentro codice generato come stringa.
-    overlay.querySelectorAll('.pacchetto-scelta').forEach(btn => {
-        btn.addEventListener('click', () => assegnaPacchetto(userId, btn.dataset.tipo, nomeCliente));
-    });
-    overlay.style.display = 'flex';
-}
-
-async function assegnaPacchetto(userId, tipo, nomeCliente) {
-    if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi assegnare "${nomePacchetto(tipo)}" a ${nomeCliente}?`)) return;
-
-    try {
-        await chiamaApi('/admin/pacchetti', {
-            method: 'POST',
-            body: JSON.stringify({ user_id: userId, tipo })
-        });
-    } catch (errore) {
-        alert(errore.message);
-        return;
-    }
-    chiudiAssegnaPacchetto();
-    alert('Pacchetto assegnato.');
-}
-
-function chiudiAssegnaPacchetto() {
-    const overlay = document.getElementById('pacchetto-modal-overlay');
-    if (overlay) overlay.style.display = 'none';
-}
-
+// La scheda Pacchetti: la lista e l'Annulla. Un pacchetto nasce solo
+// dall'Attiva di una richiesta (sezione Richieste, più sotto): fino alla
+// voce 82h nasceva anche dal bottone 🎁 Pacchetto della scheda Clienti, tolto
+// (il perché in cima a routers/admin/packages.py). Il modale dell'Annulla
+// segue lo schema di quello delle note tecniche (apriNoteCliente): un
+// overlay creato una sola volta con document.createElement e poi riusato,
+// riempito ogni volta con contenuto fresco.
 async function caricaPacchetti() {
     const container = document.getElementById('lista-pacchetti');
     try {
@@ -1332,7 +1264,8 @@ function apriAnnullaPacchetto(p) {
         </div>
     `;
     // Il pacchetto arriva alla conferma via JavaScript, non da un attributo
-    // HTML: come in apriAssegnaPacchetto.
+    // HTML: così nessun dato del cliente finisce dentro codice generato come
+    // stringa (il perché nel blocco "AZIONI SU RIGHE" in cima al file).
     const conferma = overlay.querySelector('#annulla-conferma');
     conferma.addEventListener('click', () => confermaAnnullaPacchetto(p, conferma));
     overlay.style.display = 'flex';

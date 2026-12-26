@@ -1,11 +1,21 @@
 """Assegnazione e consultazione dei pacchetti di sessioni, e richieste di pacchetto.
 
-Un pacchetto nasce in due modi: dal bottone «Pacchetto» della scheda Clienti
-(POST /admin/pacchetti), per chi lo chiede in privato su Discord, oppure
-attivando una richiesta arrivata dal sito (voce 82b). Le due strade usano
-le stesse funzioni private qui sotto: stessa guardia, stessi prezzi dal
-catalogo, stessa email. Il bottone ha un controllo in più: se il cliente ha
-una richiesta in attesa dello stesso pacchetto, rimanda all'Attiva (82b-4).
+Un pacchetto nasce solo attivando una richiesta arrivata dal sito (voce
+82b): il cliente lo chiede da lì, e il coach lo attiva dalla sezione
+Richieste dopo aver ricevuto il pagamento. Fino alla voce 82h nasceva anche
+dal bottone «Pacchetto» della scheda Clienti (POST /admin/pacchetti), per
+chi lo chiedeva in privato su Discord: è stato tolto perché il cliente deve
+richiederlo dal sito (decisione del 26/12). Se un giorno torna, le funzioni
+private qui sotto (guardia, prezzi dal catalogo, email) servono anche a
+lui, e gli servono due protezioni che l'Attiva ha già per conto suo:
+- con una richiesta in attesa dello stesso pacchetto, rimandare all'Attiva
+  (82b-4): senza, il bottone lascerebbe la richiesta aperta, e un Attiva
+  successivo creerebbe un secondo pacchetto;
+- una difesa dal doppio invio: ogni clic confermato creava un pacchetto,
+  con due incassi e due email. L'Attiva chiude la richiesta una volta sola
+  (_chiudi_richiesta).
+Il codice tolto (endpoint, bottone e modale del pannello, test) si ritrova
+con `git log -S apriAssegnaPacchetto`.
 
 Un pacchetto finisce con l'Annulla (voce 82c-3): non si spende più, e il
 rimborso concordato in privato esce dagli incassi.
@@ -18,7 +28,7 @@ from backend.models.users import User
 from backend.models.package import Package
 from backend.models.package_request import PackageRequest
 from backend.models.booking import Booking
-from backend.schemas.package import PackageCreate, PackageResponse, PackageListItem, AnnullamentoPacchetto
+from backend.schemas.package import PackageResponse, PackageListItem, AnnullamentoPacchetto
 from backend.schemas.pacchetto_richiesta import RifiutoRichiesta
 from backend.routers.admin import get_admin
 from backend.services.listino_service import CATALOGO_PACCHETTI
@@ -40,12 +50,21 @@ def _verifica_assegnabile(utente: User):
     # può saperlo. Fino all'82a-2 lo tamponava un consiglio nell'email di
     # attivazione, inutile per chi aveva già fatto login. Il rifiuto chiude
     # anche le righe anonimizzate, a cui la retention toglie il discord_id.
+    # Dalla voce 82h la chiama solo l'Attiva, e una richiesta nasce col
+    # login: una riga senza discord_id arriva qui solo se la retention l'ha
+    # anonimizzata (services/retention_service.py), o con una modifica a
+    # mano. La richiesta conta come attività: o è rimasta in attesa per 24
+    # mesi, o è arrivata dopo l'anonimizzazione notturna con un cookie di
+    # sessione emesso prima, perché il login non conta come attività e il
+    # cookie non guarda anonimizzato_at (voce 84). Il messaggio dice di
+    # rifiutare: al nuovo accesso l'anonimizzato riceve una riga nuova (voce
+    # 84), e la richiesta vecchia resta a quella senza Discord.
     # 409 come le guardie di admin/bookings.py: conflitto con lo stato del
     # cliente. Nel pannello il detail arriva come avviso.
     if not utente.discord_id:
         raise HTTPException(
             status_code=409,
-            detail="Il cliente non ha mai fatto l'accesso con Discord: chiedigli di accedere al sito, poi assegna il pacchetto."
+            detail="Il cliente non è più collegato a Discord: rifiuta la richiesta. Se torna ad accedere al sito, potrà richiedere di nuovo il pacchetto."
         )
 
 
@@ -120,44 +139,6 @@ def lista_pacchetti(
         PackageListItem.model_validate(p).model_copy(update={"prenotazioni_future": future.get(p.id, [])})
         for p in pacchetti
     ]
-
-@router.post("/pacchetti", response_model=PackageResponse)
-def crea_pacchetto(
-    pacchetto: PackageCreate,
-    admin: str = Depends(get_admin),
-    db: Session = Depends(get_db)
-):
-    """Assegna a un cliente un pacchetto del catalogo."""
-    utente = db.query(User).filter(User.id == pacchetto.user_id).first()
-    if not utente:
-        raise HTTPException(status_code=404, detail="Cliente non trovato")
-    _verifica_assegnabile(utente)
-
-    # Voce 82b-4: con una richiesta in attesa dello stesso pacchetto, il
-    # pacchetto si assegna con l'Attiva, che chiude anche la richiesta. Dal
-    # bottone nascerebbe il pacchetto lasciando la richiesta aperta, e un
-    # Attiva successivo ne creerebbe un secondo, con due incassi. Solo qui e
-    # non nell'Attiva, dove la richiesta in attesa è proprio quella. È una
-    # lettura e poi una scrittura, non un UPDATE condizionale come
-    # _chiudi_richiesta: un 🎁 e un Attiva davvero simultanei passerebbero
-    # entrambi, ma li fa la stessa persona.
-    richiesta_aperta = db.query(PackageRequest.id).filter(
-        PackageRequest.user_id == utente.id,
-        PackageRequest.tipo == pacchetto.tipo,
-        PackageRequest.stato == "in_attesa"
-    ).first()
-    if richiesta_aperta:
-        raise HTTPException(
-            status_code=409,
-            detail="Il cliente ha già una richiesta in attesa per questo pacchetto: attivala dalla sezione Richieste, così la richiesta si chiude."
-        )
-
-    db_pacchetto = _nuovo_pacchetto(db, utente.id, pacchetto.tipo)
-    db.commit()
-    db.refresh(db_pacchetto)
-
-    _avvisa_attivazione(utente, db_pacchetto)
-    return db_pacchetto
 
 
 @router.post("/pacchetti/{pacchetto_id}/annulla", response_model=PackageResponse)
@@ -340,7 +321,8 @@ def attiva_richiesta(
     """Assegna il pacchetto richiesto e chiude la richiesta come attivata.
 
     Solo il tipo richiesto: per un pacchetto diverso si rifiuta la richiesta
-    con un motivo e si usa il bottone «Pacchetto» della scheda Clienti.
+    con un motivo, e il cliente richiede dal sito quello giusto (dalla voce
+    82h il pannello non assegna pacchetti senza una richiesta).
     """
     richiesta = db.query(PackageRequest).options(joinedload(PackageRequest.user)) \
         .filter(PackageRequest.id == richiesta_id).first()
@@ -354,7 +336,7 @@ def attiva_richiesta(
     if richiesta.tipo not in CATALOGO_PACCHETTI:
         raise HTTPException(
             status_code=409,
-            detail="Il pacchetto richiesto non è più in listino: rifiuta la richiesta e assegnane un altro dalla scheda Clienti."
+            detail="Il pacchetto richiesto non è più in listino: rifiuta la richiesta e chiedi al cliente di richiederne un altro dal sito."
         )
 
     # Prima la chiusura condizionale, poi il pacchetto, come in

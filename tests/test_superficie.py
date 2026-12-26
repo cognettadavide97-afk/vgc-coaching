@@ -19,6 +19,14 @@
 #     qualsiasi, 5 al minuto per IP. È stata tolta su richiesta del coach e si
 #     può reintrodurre: se torna, questo test si aggiorna con lei, e torna la
 #     domanda su chi può farla partire;
+#   - POST /admin/pacchetti (voce 82h): il bottone «🎁 Pacchetto» del pannello
+#     assegnava un pacchetto senza una richiesta del cliente, e ogni clic
+#     confermato ne creava uno, con un incasso e un'email ciascuno. Dal 26/12
+#     il cliente lo chiede dal sito e il coach lo attiva dalla sezione
+#     Richieste, dove ogni richiesta si chiude una volta sola. L'indirizzo
+#     resta per la lista dei pacchetti (GET), quindi la risposta è 405, metodo
+#     non ammesso, e non 404. Se il bottone torna, questo test si aggiorna con
+#     lui;
 #   - lo scope di Google Calendar (voce 35): il sito crea, legge, sposta ed elimina
 #     eventi, e chiede il permesso sugli eventi, non su tutto il calendario.
 
@@ -49,6 +57,15 @@ def test_la_richiesta_di_consulenza_non_esiste(client):
     risposta = client.post("/consulenze/", json={"nome": "Mario", "email": "mario@example.com"})
 
     assert risposta.status_code == 404
+
+
+def test_il_pannello_non_assegna_pacchetti_senza_una_richiesta(client):
+    # Con il token admin, come la chiamava il pannello: con l'endpoint ancora
+    # presente la risposta sarebbe un'altra (qui 404, cliente inesistente),
+    # mai 405.
+    risposta = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": 1, "tipo": "intro"})
+
+    assert risposta.status_code == 405
 
 
 def test_google_calendar_chiede_solo_il_permesso_sugli_eventi():

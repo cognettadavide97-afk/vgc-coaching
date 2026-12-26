@@ -125,7 +125,7 @@ const TRANSLATIONS = {
 
         // Pacchetti
         packages_title: 'Packages',
-        packages_subtitle: 'More sessions, discounted price — select one below or message me on Discord',
+        packages_subtitle: 'More sessions, discounted price — select one below to request it; for questions, message me on Discord',
         // Un modello solo per i tre pacchetti: numeri da GET /listino/.
         pkg_details: '{sessioni} sessions, {ore} hours each',
         pkg_intro_li1: 'Game fundamentals',
@@ -287,7 +287,7 @@ const TRANSLATIONS = {
         book_another: "Prenota un'altra sessione",
 
         packages_title: 'Pacchetti',
-        packages_subtitle: 'Più sessioni, prezzo scontato — selezionane uno qui sotto oppure scrivimi su Discord',
+        packages_subtitle: 'Più sessioni, prezzo scontato — selezionane uno qui sotto per richiederlo; per domande scrivimi su Discord',
         pkg_details: '{sessioni} sessioni, {ore} ore ciascuna',
         pkg_intro_li1: 'Fondamentali di gioco',
         pkg_intro_li2: 'Analisi replay: errori e letture',

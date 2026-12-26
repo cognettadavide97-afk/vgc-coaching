@@ -55,11 +55,13 @@ def test_elimina_cliente_rimuove_tutti_i_dati_collegati(client, db):
         "service_type": "vod_review"
     }).json()
 
-    # Nota tecnica e pacchetto assegnati dall'admin, per verificare che
-    # l'eliminazione li travolga entrambi insieme al cliente.
+    # Nota tecnica e pacchetto, per verificare che l'eliminazione li travolga
+    # entrambi insieme al cliente. Il pacchetto si scrive con la sessione dei
+    # test: dalla voce 82h nasce solo dall'Attiva di una richiesta, provata
+    # più sotto, e qui conta solo che ci sia.
     client.post(f"/admin/clienti/{utente['id']}/note", headers=admin_headers(), json={"nota": "Attenzione ai turni veloci"})
-    pacchetto = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "intro"})
-    assert pacchetto.status_code == 200, pacchetto.text
+    db.add(Package(user_id=utente["id"], tipo="intro", sessioni_totali=2, durata_sessione_ore=2, prezzo_cents=7000))
+    db.commit()
 
     res = client.delete(f"/admin/clienti/{utente['id']}", headers=admin_headers())
     assert res.status_code == 200, res.text
@@ -454,66 +456,6 @@ def test_data_pacchetto_in_ora_italiana(client, db):
     assert res.json()[0]["created_at"] == "15/07/2026 00:30"
 
 
-def test_assegnare_un_pacchetto_avvisa_il_cliente(client, db, monkeypatch):
-    """Voce 80: senza questa email il cliente non sapeva quando il pacchetto
-    diventava spendibile, e prenotava prima a prezzo pieno."""
-    import backend.routers.admin.packages as packages_router
-    inviate = []
-    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", lambda **kwargs: inviate.append(kwargs))
-    utente = crea_utente(client)
-
-    res = client.post("/admin/pacchetti", headers=admin_headers(),
-                      json={"user_id": utente["id"], "tipo": "intro"})
-
-    assert res.status_code == 200, res.text
-    assert len(inviate) == 1
-    assert inviate[0]["email_cliente"] == "mario@example.com"
-    assert inviate[0]["nome_pacchetto"] == "Competitive Intro"
-    assert inviate[0]["sessioni_totali"] == res.json()["sessioni_totali"]
-    assert inviate[0]["durata_sessione_ore"] == res.json()["durata_sessione_ore"]
-    assert inviate[0]["riferimento"] == f"pacchetto {res.json()['id']}"
-
-
-def test_il_pacchetto_resta_assegnato_se_l_email_non_parte(client, db, monkeypatch):
-    """Il pacchetto è pagato: un guasto di Gmail non deve annullarlo."""
-    import backend.routers.admin.packages as packages_router
-    import backend.services.email_service as email_service
-
-    def gmail_guasto(destinatario, oggetto, corpo_html):
-        raise RuntimeError("Gmail non raggiungibile")
-
-    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", email_service.invia_pacchetto_attivato)
-    monkeypatch.setattr(email_service, "_invia_via_gmail", gmail_guasto)
-    utente = crea_utente(client)
-
-    res = client.post("/admin/pacchetti", headers=admin_headers(),
-                      json={"user_id": utente["id"], "tipo": "intro"})
-
-    assert res.status_code == 200, res.text
-    assert db.query(Package).filter(Package.user_id == utente["id"]).count() == 1
-
-
-def test_non_si_assegna_un_pacchetto_a_un_cliente_senza_discord(client, db, monkeypatch):
-    """Voce 82a-2: il pacchetto si spende solo col login, e una riga senza
-    discord_id lo riceverebbe solo se un giorno il cliente accedesse con
-    un'email Discord identica. Vale anche per le righe anonimizzate, a cui
-    la retention toglie il discord_id."""
-    import backend.routers.admin.packages as packages_router
-    inviate = []
-    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", lambda **kwargs: inviate.append(kwargs))
-    utente = User(nome="Luigi", email="luigi.consulenza@example.com")
-    db.add(utente)
-    db.commit()
-
-    res = client.post("/admin/pacchetti", headers=admin_headers(),
-                      json={"user_id": utente.id, "tipo": "intro"})
-
-    assert res.status_code == 409
-    assert "Discord" in res.json()["detail"]
-    assert db.query(Package).count() == 0
-    assert inviate == []
-
-
 def test_la_lista_clienti_non_contiene_il_telefono(client, db):
     """Voce 36 (P6a = A): il pannello non lo mostrava, e nessun modulo lo raccoglie."""
     crea_utente(client)
@@ -806,6 +748,46 @@ def test_attivare_una_richiesta_assegna_il_pacchetto_richiesto(client, db, monke
     assert inviate[0]["riferimento"] == f"pacchetto {pacchetto.id}"
 
 
+def test_attivare_una_richiesta_avvisa_il_cliente(client, db, monkeypatch):
+    """Voce 80: senza questa email il cliente non sapeva quando il pacchetto
+    diventava spendibile, e prenotava prima a prezzo pieno."""
+    inviate = _cattura_attivazioni(monkeypatch)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 200, res.text
+    assert len(inviate) == 1
+    assert inviate[0]["email_cliente"] == "mario@example.com"
+    assert inviate[0]["nome_pacchetto"] == "Competitive Intro"
+    assert inviate[0]["sessioni_totali"] == res.json()["sessioni_totali"]
+    assert inviate[0]["durata_sessione_ore"] == res.json()["durata_sessione_ore"]
+    assert inviate[0]["riferimento"] == f"pacchetto {res.json()['id']}"
+
+
+def test_il_pacchetto_resta_attivato_se_l_email_non_parte(client, db, monkeypatch):
+    """Il pacchetto è pagato: un guasto di Gmail non deve annullarlo, né
+    lasciare la richiesta in attesa."""
+    import backend.routers.admin.packages as packages_router
+    import backend.services.email_service as email_service
+
+    def gmail_guasto(destinatario, oggetto, corpo_html):
+        raise RuntimeError("Gmail non raggiungibile")
+
+    monkeypatch.setattr(packages_router, "invia_pacchetto_attivato", email_service.invia_pacchetto_attivato)
+    monkeypatch.setattr(email_service, "_invia_via_gmail", gmail_guasto)
+    utente = crea_utente(client)
+    richiesta = crea_richiesta(db, utente["id"])
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+
+    assert res.status_code == 200, res.text
+    assert db.query(Package).filter(Package.user_id == utente["id"]).count() == 1
+    db.refresh(richiesta)
+    assert richiesta.stato == "attivata"
+
+
 def test_una_richiesta_si_attiva_una_volta_sola(client, db, monkeypatch):
     # Doppio clic, o due schede aperte: un solo pacchetto, una sola email,
     # un solo incasso.
@@ -851,6 +833,12 @@ def test_la_gara_fra_due_attivazioni_la_vince_una_sola(client, db, monkeypatch):
 
 
 def test_attivare_per_un_cliente_senza_discord_lascia_la_richiesta_in_attesa(client, db, monkeypatch):
+    """Voce 82a-2: il pacchetto si spende solo col login, e una riga senza
+    discord_id lo riceverebbe solo se un giorno il cliente accedesse con
+    un'email Discord identica. Dalla voce 82h, che ha tolto il bottone
+    «Pacchetto», alla guardia si arriva solo da una richiesta, che nasce col
+    login: una riga senza discord_id ci arriva solo se la retention l'ha
+    anonimizzata, o con una modifica a mano."""
     inviate = _cattura_attivazioni(monkeypatch)
     utente = User(nome="Luigi", email="luigi.richiesta@example.com")
     db.add(utente)
@@ -942,53 +930,16 @@ def test_attiva_e_rifiuta_richiedono_l_admin(client, db, azione):
 
 
 
-# ─── GUARDIA SUL BOTTONE «PACCHETTO» (voce 82b-4) ─────────────
-# Con una richiesta in attesa dello stesso tipo, il pacchetto si assegna
-# dall'Attiva: dal bottone nascerebbe il pacchetto lasciando la richiesta
-# aperta, e un Attiva successivo ne creerebbe un secondo.
-
-def test_il_bottone_pacchetto_rimanda_alla_richiesta_in_attesa(client, db, monkeypatch):
-    inviate = _cattura_attivazioni(monkeypatch)
-    utente = crea_utente(client)
-    richiesta = crea_richiesta(db, utente["id"], tipo="team")
-
-    res = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "team"})
-
-    assert res.status_code == 409
-    assert "Richieste" in res.json()["detail"]
-    assert db.query(Package).count() == 0
-    assert inviate == []
-    db.refresh(richiesta)
-    assert richiesta.stato == "in_attesa"
-
-
-@pytest.mark.parametrize("tipo_richiesta, stato", [("intro", "in_attesa"), ("team", "attivata"), ("team", "rifiutata")],
-                         ids=["altro_tipo", "attivata", "rifiutata"])
-def test_il_bottone_pacchetto_ignora_le_altre_richieste(client, db, monkeypatch, tipo_richiesta, stato):
-    _cattura_attivazioni(monkeypatch)
-    utente = crea_utente(client)
-    crea_richiesta(db, utente["id"], tipo=tipo_richiesta, stato=stato)
-
-    res = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "team"})
-
-    assert res.status_code == 200, res.text
-    assert db.query(Package).count() == 1
-
-
-
 # ─── ANNULLAMENTO DEL PACCHETTO, LO SPAZIO (voce 82c-1) ───────
 # Un pacchetto nasce valido: data di annullamento e storno vuoti. Li
 # scriverà solo l'Annulla dell'82c-3.
 
-@pytest.mark.parametrize("via", ["bottone", "attiva"])
-def test_un_pacchetto_nuovo_non_e_annullato(client, db, monkeypatch, via):
+def test_un_pacchetto_nuovo_non_e_annullato(client, db, monkeypatch):
     _cattura_attivazioni(monkeypatch)
     utente = crea_utente(client)
-    if via == "bottone":
-        res = client.post("/admin/pacchetti", headers=admin_headers(), json={"user_id": utente["id"], "tipo": "intro"})
-    else:
-        richiesta = crea_richiesta(db, utente["id"])
-        res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
+    richiesta = crea_richiesta(db, utente["id"])
+
+    res = client.post(f"/admin/pacchetti-richieste/{richiesta.id}/attiva", headers=admin_headers())
 
     assert res.status_code == 200, res.text
     pacchetto = db.query(Package).one()
