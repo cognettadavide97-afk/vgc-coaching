@@ -1,7 +1,10 @@
 """Model della tabella `packages`: i pacchetti di sessioni pre-pagati.
 
 Il pagamento avviene fuori dall'applicazione: l'amministratore crea il
-pacchetto solo dopo averlo incassato. Da quel momento il cliente può
+pacchetto solo dopo averlo incassato. Negli incassi conta alla data di
+creazione (created_at; dalla voce 82h sempre l'Attiva), non a quella del
+pagamento, che l'app non conosce: decisione del 27/12 (voce 82k), con il
+perché in services/incasso_service.py. Dalla creazione il cliente può
 spendere le sessioni residue prenotando a prezzo zero, finché il coach non
 lo annulla (voce 82c): un pacchetto annullato non si spende più, e il
 rimborso concordato in privato esce dagli incassi.

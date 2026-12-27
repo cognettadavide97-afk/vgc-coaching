@@ -1421,7 +1421,7 @@ function gestisciAzioneRichiesta(e) {
 }
 
 async function attivaRichiesta(richiesta, btn) {
-    if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi attivare "${nomePacchetto(richiesta.tipo)}" per ${richiesta.cliente.nome}? Il cliente riceverà l'email di attivazione.`)) return;
+    if (!confirm(`Confermi di aver già ricevuto il pagamento e vuoi attivare "${nomePacchetto(richiesta.tipo)}" per ${richiesta.cliente.nome}? Il cliente riceverà l'email di attivazione. L'incasso conta con la data di oggi.`)) return;
     // Bottone spento durante la chiamata: un secondo clic non parte. La
     // protezione vera sta nel server (un doppio clic darebbe 409), questo
     // evita solo l'avviso inutile.

@@ -6,9 +6,17 @@ pacchetti annullati (decisione P8, voce 82c-4):
 - una sessione conta quando è avvenuta: confermata e con l'orario d'inizio
   passato. Una futura può ancora essere cancellata, una cancellata non è mai
   stata pagata, un no-show non si incassa;
-- un pacchetto conta per intero alla data in cui l'amministratore lo
-  assegna, perché lo assegna solo dopo averlo incassato (models/package.py).
-  Le sessioni pagate col pacchetto hanno prezzo zero: non lo contano due volte;
+- un pacchetto conta per intero alla data in cui l'amministratore lo assegna
+  dopo averlo incassato (dalla voce 82h sempre l'Attiva; models/package.py).
+  Se il pagamento arriva in un mese e l'Attiva nel successivo, l'incasso va
+  nel mese dell'Attiva: scarto accettato con la decisione del 27/12 (voce
+  82k). Così ogni movimento ha la data di un evento che l'app registra da sé
+  (la sessione svolta, l'Attiva, l'Annulla), mentre la data del pagamento
+  andrebbe scritta a mano; e questi numeri non sono un registro di cassa
+  nemmeno per le singole, che contano alla data della sessione e non a
+  quella del pagamento. Il pannello ricorda che l'incasso conta con la data
+  dell'Attiva, nella sezione Richieste e alla conferma. Le sessioni pagate
+  col pacchetto hanno prezzo zero: non lo contano due volte;
 - un pacchetto annullato restituisce il rimborso concordato (storno_cents)
   alla data dell'annullamento, come movimento negativo. La vendita resta
   intera nel suo mese: i mesi già visti non cambiano (decisione 3 del

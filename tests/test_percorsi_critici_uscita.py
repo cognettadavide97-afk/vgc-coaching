@@ -172,8 +172,9 @@ def test_una_prenotazione_cancellata_sparisce_dagli_incassi_e_dal_totale(client,
 
 
 # Incasso (decisione P8, backend/services/incasso_service.py): sessioni
-# singole svolte + pacchetti per intero alla data di assegnazione. Dashboard,
-# analytics e lista clienti devono raccontare la stessa storia.
+# singole svolte + pacchetti per intero alla data di assegnazione, cioè
+# dell'Attiva e non del pagamento (voce 82k). Dashboard, analytics e lista
+# clienti devono raccontare la stessa storia.
 
 def prepara_incassi(db):
     """Un pacchetto venduto e quattro prenotazioni, di cui una sola è incasso."""
