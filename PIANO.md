@@ -10,10 +10,12 @@ divisa nei suoi pezzi aperti, oggi 82j-82m: contesto e pezzi fatti della 82 dopo
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
   annotato il 25/12
-- [ ] 82j — Medio (voce 82): il sito parte da 1 ora e la casella del pacchetto parte non spuntata (`app.js:25`,
-  `:630`): chi ha un pacchetto rischia di prenotare a prezzo pieno. Tutti i pacchetti hanno sessioni da 2 ore, e con
-  1 ora la casella non compare; 🎁 Converti (82e) rimedia solo a una sessione da 2 ore ancora futura prenotata senza
-  spuntare la casella: una da 1 ora va cancellata e rifatta, una già svolta resta a prezzo pieno
+- [ ] 82j — Medio (voce 82): il sito parte da 1 ora (`app.js:25`): chi ha un pacchetto e lascia 1 ora rischia di
+  prenotare a prezzo pieno. Tutti i pacchetti hanno sessioni da 2 ore, e con 1 ora la casella non compare; 🎁 Converti
+  (82e) rimedia solo a una sessione da 2 ore ancora futura prenotata a prezzo pieno: una da 1 ora va cancellata e
+  rifatta, una già svolta resta a prezzo pieno. Fatto il 27/12: 82j-1, la casella parte spuntata quando la durata è
+  quella del pacchetto, e l'email di attivazione lo dice. Restano 82j-2 (avviso nel riepilogo per la durata diversa) e
+  82j-3 (tipo e durata sopra gli orari)
 - [ ] 82k — Medio (voce 82): incasso alla data di assegnazione del pacchetto, non a quella del pagamento (oggi è la
   scelta della P8 in `incasso_service.py`: il coach assegna solo dopo aver incassato)
 - [ ] 82l — Medio (voce 82): il coach non può prenotare per il cliente
@@ -34,7 +36,7 @@ divisa nei suoi pezzi aperti, oggi 82j-82m: contesto e pezzi fatti della 82 dopo
   byte, `models/booking.py:50`, `models/client_note.py:18`); `motivo` dei blocchi (`schemas/availability.py:69`)
   contro `String(200)` (`models/availability_exception.py:24`). Lo scrive solo il coach, e oltre 256 KiB oggi arriva
   il 413 della voce 73. Trovato nell'analisi della 73, annotato il 17/12
-- [ ] 82m — Bassi (voce 82): contatore non correggibile; scelta casuale fra più pacchetti (`app.js:638`); il sito del
+- [ ] 82m — Bassi (voce 82): contatore non correggibile; scelta casuale fra più pacchetti (`app.js:652`); il sito del
   cliente non mostra a quale pacchetto appartiene una sessione del suo storico
 - [ ] 84 — Retention, due dettagli. Il login non conta come attività (`retention_service.py:60-67`): chi entra nel
   sito ma per 24 mesi non prenota, non compra e non chiede pacchetti viene anonimizzato, e al login dopo il callback
@@ -46,7 +48,7 @@ divisa nei suoi pezzi aperti, oggi 82j-82m: contesto e pezzi fatti della 82 dopo
 - [ ] 29 · C4 — Commenti che dicono altro dal codice, rimandi a documenti cancellati, motivazioni perse (§6). Oggi:
   `scheduler.py:324` (otto job: sono cinque), `backup_service.py:243-244` (uno al giorno: è settimanale),
   `calendar_service.py:111-113` contro `clients.py:108-110`,
-  `{used}` che riceve le sessioni residue (`app.js:644`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
+  `{used}` che riceve le sessioni residue (`app.js:658`), `alembic/env.py:19` (5 modelli su 8), `monitor.yml:18-22`,
   `ORE_INIZIO_VALIDE_2H` in `test_booking.py:27` e `test_percorsi_critici_ingresso.py:45`; README.md, STATO_PROGETTO.md,
   ANALISI_2026-08-31.md e REVISIONE_2026-09-01.md citati in `.env.example`, `scripts/reauth_*.py` e 5 file di test;
   README citato in `style.css:74`; `reauth_drive.py:16-18` (nessun controllo del token Drive: c'è la sonda della domenica). Insieme alla 54: pulizia

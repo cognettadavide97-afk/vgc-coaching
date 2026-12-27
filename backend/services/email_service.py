@@ -385,6 +385,11 @@ def invia_pacchetto_attivato(
     per discord_id e non guarda più l'email. Dall'82a-2 il pannello assegna
     solo a righe già collegate a Discord (routers/admin/packages.py), quindi
     il pacchetto compare sempre al login.
+
+    Dalla voce 82j nel riepilogo del sito l'opzione del pacchetto parte già
+    spuntata: la frase di prima ("select the option") avrebbe portato il
+    cliente a cliccarla, cioè a togliere la spunta e pagare a prezzo pieno.
+    "Session duration" e "Free (package)" sono i testi inglesi del sito.
     """
     corpo = f"""
             <h2 style="color: #1a1a2e;">Your package is active</h2>
@@ -393,7 +398,7 @@ def invia_pacchetto_attivato(
 
             <div style="background: white; border-radius: 8px; padding: 1.5rem; margin: 1.5rem 0; border-left: 4px solid #e74c3c;">
                 <h3 style="margin-top: 0; color: #555;">How to book your sessions</h3>
-                <p>Log in on the website with Discord, choose a {durata_sessione_ore}-hour session and select the option to use a session from the package: the session will be free of charge.</p>
+                <p>Log in on the website with Discord and choose a {durata_sessione_ore}-hour session under "Session duration". In the booking summary the option to use a session from the package is already ticked: leave it ticked and the total will show "Free (package)".</p>
             </div>
 
             <p>For any question, just reply to this email.</p>

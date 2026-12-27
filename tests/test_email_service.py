@@ -129,6 +129,13 @@ def test_l_email_di_attivazione_spiega_come_usare_il_pacchetto(monkeypatch):
     assert "Competitive Intro" in catturato["corpo"]
     assert "2 sessions, 2 hours each" in catturato["corpo"]
     assert "Discord" in catturato["corpo"]
+    # Voce 82j: nel riepilogo la casella del pacchetto parte già spuntata, e la
+    # frase di prima ("select the option") avrebbe portato il cliente a
+    # cliccarla, cioè a togliere la spunta e pagare a prezzo pieno.
+    assert 'choose a 2-hour session under "Session duration"' in catturato["corpo"]
+    assert "already ticked: leave it ticked" in catturato["corpo"]
+    assert '"Free (package)"' in catturato["corpo"]
+    assert "select the option" not in catturato["corpo"]
     assert "this email address" not in catturato["corpo"]
     assert "<b>Peach</b>" not in catturato["corpo"]
 

@@ -621,11 +621,25 @@ function aggiornaPrezzoRiepilogo() {
 // compatibile con la durata scelta. Da chiamare solo a login effettuato:
 // l'endpoint identifica l'utente dal cookie e non accetta più un'email
 // come parametro.
+//
+// Quando compare, il checkbox parte spuntato (voce 82j): chi ha scelto la
+// durata del suo pacchetto quasi sempre vuole usarlo, e fino all'82j chi
+// non lo spuntava pagava a prezzo pieno una sessione già pagata. L'errore
+// opposto, un credito usato da chi voleva pagare, il cliente lo rimedia da
+// solo finché la sessione non inizia: la cancella, il credito torna (P7) e
+// riprenota senza spunta. La spunta torna a ogni ingresso nel riepilogo,
+// anche se il cliente l'aveva tolta prima di tornare indietro: ricordarla
+// vorrebbe stato in più per un caso raro, e il totale "Gratis" e la casella
+// spuntata si vedono appena sopra il bottone di conferma.
 async function controllaPacchettoAttivo() {
     const box = document.getElementById('pacchetto-attivo-box');
     const testo = document.getElementById('pacchetto-attivo-testo');
     const checkbox = document.getElementById('usa-pacchetto');
     const avviso = document.getElementById('pacchetti-verifica-fallita');
+    // L'azzeramento serve anche con la spunta automatica: il totale
+    // (aggiornaPrezzoRiepilogo) guarda solo il checkbox, quindi una spunta
+    // rimasta da un ingresso precedente, senza un pacchetto compatibile,
+    // mostrerebbe "Gratis" su una prenotazione che parte a prezzo pieno.
     state.pacchettoAttivo = null;
     checkbox.checked = false;
     box.style.display = 'none';
@@ -644,6 +658,9 @@ async function controllaPacchettoAttivo() {
             used: compatibile.sessioni_residue,
             total: compatibile.sessioni_totali
         });
+        // Senza evento 'change': il totale lo riscrive aggiornaRiepilogo, che
+        // il 'Continua' del passo 2 chiama subito dopo questa funzione.
+        checkbox.checked = true;
         box.style.display = 'block';
     } catch (error) {
         // Non si sa se lo studente ha un pacchetto: lo si dice, invece di
@@ -714,8 +731,10 @@ document.getElementById('btn-confirm').addEventListener('click', async () => {
     }
 
     try {
-        // Intenzione dell'utente, non un permesso: proprietà e capienza del
-        // pacchetto sono riverificate dal server.
+        // La spunta la mette il sito quando c'è un pacchetto della durata
+        // scelta (voce 82j), e il cliente la lascia o la toglie: è la sua
+        // intenzione, non un permesso. Proprietà e capienza del pacchetto
+        // sono riverificate dal server.
         const checkboxPacchetto = document.getElementById('usa-pacchetto');
         const packageId = (checkboxPacchetto.checked && state.pacchettoAttivo) ? state.pacchettoAttivo.id : null;
 
