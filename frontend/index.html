@@ -133,11 +133,14 @@
             <h2 data-i18n="step1_title">Choose date and time</h2>
             <p class="subtitle" data-i18n="step1_subtitle">Select an available slot for your session</p>
 
-            <!-- Riempito da app.js (funzione renderSlots) con una card per ogni slot disponibile -->
-            <div id="slots-container">
-                <p class="loading" data-i18n="loading_slots">Loading available slots...</p>
-            </div>
-
+            <!-- Tipo e durata stanno sopra gli orari (voce 82j-3): la durata
+                 decide quali orari compaiono, perché le sessioni da 2 ore
+                 partono solo ogni 2 ore dall'inizio di ogni regola del coach.
+                 Fino all'82j la lista stava sopra: il cliente sceglieva un
+                 orario da 1 ora, scendeva fino alla durata (circa 2700 pixel
+                 più in basso su un computer, 5300 su un telefono, con due
+                 settimane di disponibilità) e, cambiandola, perdeva l'orario
+                 scelto. tests/test_pagina_prenotazione.py controlla l'ordine. -->
             <div class="duration-selector">
                 <h3 data-i18n="session_type">Session type</h3>
                 <div class="duration-buttons">
@@ -180,6 +183,11 @@
                     <button class="duration-btn active" data-hours="1">1 hour — —</button>
                     <button class="duration-btn" data-hours="2">2 hours — —</button>
                 </div>
+            </div>
+
+            <!-- Riempito da app.js (funzione renderSlots) con una card per ogni slot disponibile -->
+            <div id="slots-container">
+                <p class="loading" data-i18n="loading_slots">Loading available slots...</p>
             </div>
 
             <!-- "disabled" all'inizio: il bottone si attiva (via JS) solo quando è stato scelto uno slot -->

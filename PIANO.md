@@ -5,18 +5,11 @@ Stato degli interventi. Analisi: `_archivio_audit/PIANO_ANALISI_2026-09.md` (voc
 riferimenti stanno nella riga. Un intervento risolto si cancella da qui nello stesso commit che lo risolve, dove sta il dettaglio.
 
 Aperti, in ordine di priorità (il numero è l'ordine di scoperta, non il rischio; riordinati il 25/12, con la voce 82
-divisa nei suoi pezzi aperti, oggi 82j-82m: contesto e pezzi fatti della 82 dopo le due liste):
+divisa nei suoi pezzi aperti, oggi 82k-82m: contesto e pezzi fatti della 82 dopo le due liste):
 - [ ] 83 — Nessuna pagina del sito dice del diritto di recesso di 14 giorni per gli acquisti a distanza (Codice del
   Consumo artt. 49 e 52): se l'informazione manca, il termine si allunga di 12 mesi (art. 53). Da far vedere a un
   avvocato insieme alla 85 e all'eventuale scadenza commerciale (voce 82); non è un parere legale. Trovato nell'82f,
   annotato il 25/12
-- [ ] 82j — Medio (voce 82): il sito parte da 1 ora (`app.js:25`): chi ha un pacchetto e lascia 1 ora rischia di
-  prenotare a prezzo pieno. Tutti i pacchetti hanno sessioni da 2 ore, e con 1 ora la casella non compare; 🎁 Converti
-  (82e) rimedia solo a una sessione da 2 ore ancora futura prenotata a prezzo pieno: una da 1 ora va cancellata e
-  rifatta, una già svolta resta a prezzo pieno. Fatto il 27/12: 82j-1, la casella parte spuntata quando la durata è
-  quella del pacchetto, e l'email di attivazione lo dice; 82j-2, con una durata diversa da quella dei suoi pacchetti il
-  riepilogo avvisa che si paga a prezzo pieno e quale durata scegliere, e l'etichetta della casella si traduce al cambio
-  lingua. Resta 82j-3 (tipo e durata sopra gli orari)
 - [ ] 82k — Medio (voce 82): incasso alla data di assegnazione del pacchetto, non a quella del pagamento (oggi è la
   scelta della P8 in `incasso_service.py`: il coach assegna solo dopo aver incassato)
 - [ ] 82l — Medio (voce 82): il coach non può prenotare per il cliente
@@ -72,7 +65,7 @@ Voce 82 — Il metodo dei pacchetti è da rivedere (richiesta dell'utente, 18/12
 che annota questa voce, d26b5cb). Tre cose che dovrebbero essere legate sono separate: la richiesta (salvata
 dall'82b; fino all'82a-1 anche senza login e legata all'email scritta), il pacchetto (legato alla riga utente, senza
 stato: `models/package.py:14-36`) e la prenotazione (legata all'account Discord: `discord_auth.py:184`). Pezzi aperti:
-82j-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
+82k-82m, nella lista. Da progettare a pezzi, una decisione alla volta. Fatto il 18/12: 82a, niente più righe doppie
 form/Discord (la richiesta chiede il login; il pannello assegna solo a righe con `discord_id`, anche contro le righe
 anonimizzate). Fatto il 22/12: 82b (soluzione A), richieste salvate con stato in_attesa/attivata/rifiutata, sezione
 Richieste con Attiva e Rifiuta (motivo facoltativo, nessuna email al cliente), protezione dal doppio clic con UPDATE
@@ -107,7 +100,11 @@ dal sito; sottotitolo dei pacchetti del sito senza "oppure scrivimi su Discord";
 2 prenotazioni attive vale solo per le sessioni a prezzo pieno: quelle del pacchetto, già pagate, non contano e non
 vengono mai fermate, e il loro tetto è il credito; chi ha un pacchetto può tenerle tutte in agenda e cancellarle fino
 all'inizio, senza avviso al coach (costo accettato); il messaggio del sito resta com'è (decisioni del 26/12: regola A,
-testo invariato; 82i). Poi, solo se e quando si vorrà: una scadenza commerciale dei pacchetti nuovi, dichiarata prima
+testo invariato; 82i). Fatto il 27/12: 82j, chi ha un pacchetto non rischia più di pagare a prezzo pieno senza saperlo:
+nel riepilogo la casella del pacchetto parte spuntata quando la durata è quella del pacchetto, e l'email di attivazione
+lo dice; con un'altra durata un avviso dice che si paga a prezzo pieno e quale durata scegliere; nel passo 1 tipo e
+durata stanno sopra gli orari (decisioni del 27/12: casella spuntata, avviso con nome e durata, blocchi spostati;
+384cb32, b6070d1, 82j-3). Poi, solo se e quando si vorrà: una scadenza commerciale dei pacchetti nuovi, dichiarata prima
 del pagamento e mai imposta a quelli già venduti, da far vedere prima a un avvocato (una decadenza è presunta
 vessatoria, Codice del Consumo art. 33 c.2 lett. t; quadro nel commit dell'82f-1)
 
