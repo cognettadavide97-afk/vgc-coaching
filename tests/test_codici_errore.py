@@ -104,6 +104,24 @@ def test_la_richiesta_di_pacchetto_dice_che_il_pacchetto_non_e_attivo():
             assert frammento in riga.group(1), (lingua, frammento)
 
 
+def test_il_riepilogo_avvisa_chi_ha_pacchetti_di_un_altra_durata():
+    # Voce 82j-2: chi ha un pacchetto da 2 ore e sceglie 1 ora non vede la
+    # casella del pacchetto, e fino all'82j nel riepilogo non leggeva nulla:
+    # pagava a prezzo pieno senza sapere che con 2 ore la sessione era già
+    # pagata. Il riquadro nomina il pacchetto e la sua durata. tf sostituisce
+    # solo la prima occorrenza di ogni segnaposto, quindi ognuno compare una
+    # volta sola.
+    script = (RADICE / "frontend" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "tf('package_other_duration'" in script
+    attesi = {"en": "regular price", "it": "prezzo pieno"}
+    for lingua, dizionario in _dizionari_i18n().items():
+        riga = re.search(r"^\s*package_other_duration: (.*)", dizionario, re.MULTILINE)
+        assert riga, lingua
+        for segnaposto in ("{name}", "{duration}"):
+            assert riga.group(1).count(segnaposto) == 1, (lingua, segnaposto)
+        assert attesi[lingua] in riga.group(1), lingua
+
+
 def test_senza_login_il_bottone_della_richiesta_invita_ad_accedere():
     # Voce 82a: senza login la richiesta di pacchetto riceve 401, e il sito
     # lo dice prima del clic, sul bottone stesso.

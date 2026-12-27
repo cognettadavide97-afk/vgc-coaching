@@ -292,7 +292,10 @@
                 Riempito da app.js (funzione controllaPacchettoAttivo) solo se
                 lo studente, loggato con Discord, ha un pacchetto attivo
                 compatibile con la durata scelta — vedi GET /users/pacchetti-attivi.
-                Nascosto (niente "active") finché non c'è nulla da mostrare.
+                Nascosto con style="display:none" finché non c'è nulla da
+                mostrare: lo mostra e lo nasconde app.js, non una classe. Il
+                checkbox non ha "checked" perché lo spunta app.js quando il
+                riquadro compare (voce 82j).
             -->
             <div id="pacchetto-attivo-box" class="pacchetto-box" style="display:none">
                 <label class="pacchetto-checkbox">
@@ -300,6 +303,14 @@
                     <span id="pacchetto-attivo-testo"></span>
                 </label>
             </div>
+
+            <!-- Mostrato da controllaPacchettoAttivo se il cliente ha pacchetti,
+                 ma nessuno della durata scelta (voce 82j): fino ad allora chi
+                 aveva un pacchetto da 2 ore e sceglieva 1 ora pagava a prezzo
+                 pieno senza saperlo. Il testo, con nome e durata del pacchetto,
+                 lo scrive scriviTestiPacchetto: niente data-i18n, perché la
+                 traduzione metterebbe la frase con i segnaposto al loro posto. -->
+            <p id="pacchetto-altra-durata" class="pacchetto-box" style="display:none"></p>
 
             <!-- Mostrato da controllaPacchettoAttivo se la verifica non riesce:
                  "nessun pacchetto" sarebbe una conclusione falsa (voce 25). -->

@@ -25,7 +25,11 @@ const state = {
     selectedHours: 1,        // durata scelta; il prezzo si legge dal listino (prezzoSessione)
     selectedService: 'vod_review', // tipo di servizio scelto
     profilo: null,              // il cliente da GET /users/me ({ id, nome, email, categoria, ... }); null senza login
-    pacchettoAttivo: null,      // { id, nome, sessioni_residue, durata_sessione_ore } se il cliente ne ha uno compatibile
+    // I due pacchetti sono righe di GET /users/pacchetti-attivi, con tutti i
+    // loro campi (id, user_id, nome, sessioni_totali, sessioni_usate,
+    // sessioni_residue, durata_sessione_ore).
+    pacchettoAttivo: null,      // il pacchetto della durata scelta, se il cliente ne ha uno
+    pacchettoAltraDurata: null, // se nessuno ha la durata scelta, il primo degli altri, per l'avviso (voce 82j)
     pacchettoRichiestaTipo: null, // "intro"/"team"/"tour" scelto nella vetrina pacchetti
     pacchettoRichiestaNome: null  // nome leggibile dello stesso pacchetto, per il messaggio di riepilogo
 };
@@ -617,6 +621,29 @@ function aggiornaPrezzoRiepilogo() {
     document.getElementById('summary-price').textContent = usaPacchetto ? t('free_package') : prezzoSessione(state.selectedHours);
 }
 
+// Scrive i testi del riepilogo che dipendono dal pacchetto: l'etichetta del
+// checkbox e l'avviso per la durata diversa. Contengono nome e numeri, quindi
+// non hanno data-i18n: li scrive questa funzione, chiamata da
+// controllaPacchettoAttivo e, al cambio lingua, dal gestore di 'langchange'.
+// Fino all'82j-2 l'etichetta restava nella lingua di prima fino al successivo
+// ingresso nel riepilogo.
+function scriviTestiPacchetto() {
+    if (state.pacchettoAttivo) {
+        document.getElementById('pacchetto-attivo-testo').textContent = tf('use_package_session', {
+            name: state.pacchettoAttivo.nome,
+            used: state.pacchettoAttivo.sessioni_residue,
+            total: state.pacchettoAttivo.sessioni_totali
+        });
+    }
+    if (state.pacchettoAltraDurata) {
+        const ore = state.pacchettoAltraDurata.durata_sessione_ore;
+        document.getElementById('pacchetto-altra-durata').textContent = tf('package_other_duration', {
+            name: state.pacchettoAltraDurata.nome,
+            duration: `${ore} ${ore > 1 ? t('unit_hours') : t('unit_hour')}`
+        });
+    }
+}
+
 // Mostra il checkbox "usa pacchetto" se lo studente ha un pacchetto
 // compatibile con la durata scelta. Da chiamare solo a login effettuato:
 // l'endpoint identifica l'utente dal cookie e non accetta più un'email
@@ -633,31 +660,41 @@ function aggiornaPrezzoRiepilogo() {
 // spuntata si vedono appena sopra il bottone di conferma.
 async function controllaPacchettoAttivo() {
     const box = document.getElementById('pacchetto-attivo-box');
-    const testo = document.getElementById('pacchetto-attivo-testo');
     const checkbox = document.getElementById('usa-pacchetto');
     const avviso = document.getElementById('pacchetti-verifica-fallita');
+    const altraDurata = document.getElementById('pacchetto-altra-durata');
     // L'azzeramento serve anche con la spunta automatica: il totale
     // (aggiornaPrezzoRiepilogo) guarda solo il checkbox, quindi una spunta
     // rimasta da un ingresso precedente, senza un pacchetto compatibile,
     // mostrerebbe "Gratis" su una prenotazione che parte a prezzo pieno.
     state.pacchettoAttivo = null;
+    state.pacchettoAltraDurata = null;
     checkbox.checked = false;
     box.style.display = 'none';
     avviso.style.display = 'none';
+    altraDurata.style.display = 'none';
 
     try {
         const res = await fetch('/users/pacchetti-attivi');
         if (!res.ok) throw new Error('Packages not checked');
         const pacchetti = await res.json();
         const compatibile = pacchetti.find(p => p.durata_sessione_ore === state.selectedHours);
-        if (!compatibile) return;
+        if (!compatibile) {
+            // Pacchetti ci sono, ma di un'altra durata: lo si dice (voce 82j),
+            // invece di lasciar pagare a prezzo pieno senza saperlo chi con
+            // l'altra durata avrebbe la sessione già pagata. Non blocca: chi
+            // vuole davvero questa durata conferma. Con più pacchetti si nomina
+            // il primo, e oggi hanno tutti la stessa durata.
+            if (pacchetti.length > 0) {
+                state.pacchettoAltraDurata = pacchetti[0];
+                scriviTestiPacchetto();
+                altraDurata.style.display = 'block';
+            }
+            return;
+        }
 
         state.pacchettoAttivo = compatibile;
-        testo.textContent = tf('use_package_session', {
-            name: compatibile.nome,
-            used: compatibile.sessioni_residue,
-            total: compatibile.sessioni_totali
-        });
+        scriviTestiPacchetto();
         // Senza evento 'change': il totale lo riscrive aggiornaRiepilogo, che
         // il 'Continua' del passo 2 chiama subito dopo questa funzione.
         checkbox.checked = true;
@@ -893,6 +930,8 @@ document.addEventListener('langchange', () => {
     mostraListino();
     renderSlots();
     aggiornaRiepilogo();
+    // Etichetta del checkbox del pacchetto e avviso per la durata diversa.
+    scriviTestiPacchetto();
     // La barra di login è costruita interamente qui: senza attributi
     // data-i18n va ricostruita a mano in entrambi gli stati.
     if (studentLoggedIn) {
